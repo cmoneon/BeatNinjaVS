@@ -1,0 +1,1388 @@
+import { AudioController } from './audio.js';
+import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js';
+import { NetworkClient } from './network.js';
+import { TRACKS, getTrackById } from './beatmaps.js';
+
+// ==================== DOM REFERENCES ====================
+const soloView = document.getElementById('soloView');
+const soloCanvas = document.getElementById('soloCanvas');
+const soloHud = document.getElementById('soloHud');
+const soloLifeBar = document.getElementById('soloLifeBar');
+const soloScoreEl = document.getElementById('soloScore');
+const soloMultiplierEl = document.getElementById('soloMultiplier');
+const soloPauseBtn = document.getElementById('soloPauseBtn');
+const soloTrackBadge = document.getElementById('soloTrackBadge');
+const soloSpeedBadge = document.getElementById('soloSpeedBadge');
+
+const versusView = document.getElementById('versusView');
+const localVersusCanvas = document.getElementById('localVersusCanvas');
+const remoteVersusCanvas = document.getElementById('remoteVersusCanvas');
+const versusTrackBadge = document.getElementById('versusTrackBadge');
+const versusSpeedBadge = document.getElementById('versusSpeedBadge');
+const versusRoomBadge = document.getElementById('versusRoomBadge');
+const versusPing = document.getElementById('versusPing');
+const scoreLeadBadge = document.getElementById('scoreLeadBadge');
+const versusSettingsBtn = document.getElementById('versusSettingsBtn');
+const sabotageFxLayer = document.getElementById('sabotageFxLayer');
+
+const localPlayerNameHud = document.getElementById('localPlayerNameHud');
+const localScoreEl = document.getElementById('localScore');
+const localMultiplierEl = document.getElementById('localMultiplier');
+const localLifeBar = document.getElementById('localLifeBar');
+const localSabotageBar = document.getElementById('localSabotageBar');
+const localBombsSentEl = document.getElementById('localBombsSent');
+
+const remotePlayerNameHud = document.getElementById('remotePlayerNameHud');
+const remoteScoreEl = document.getElementById('remoteScore');
+const remoteMultiplierEl = document.getElementById('remoteMultiplier');
+const remoteLifeBar = document.getElementById('remoteLifeBar');
+const remoteSabotageBar = document.getElementById('remoteSabotageBar');
+const remoteBombsSentEl = document.getElementById('remoteBombsSent');
+
+const epilepsyOverlay = document.getElementById('epilepsyOverlay');
+const epilepsyAcceptBtn = document.getElementById('epilepsyAcceptBtn');
+
+const startMenu = document.getElementById('startMenu');
+const startMenuCard = document.getElementById('startMenuCard');
+const menuTitle = document.getElementById('menuTitle');
+const menuVizBars = document.getElementById('menuVizBars');
+const connectionPill = document.getElementById('connectionPill');
+const playerNameInput = document.getElementById('playerNameInput');
+const soloModeBtn = document.getElementById('soloModeBtn');
+const versusModeBtn = document.getElementById('versusModeBtn');
+
+const soloSelectMenu = document.getElementById('soloSelectMenu');
+const soloSelectBackBtn = document.getElementById('soloSelectBackBtn');
+const soloSelectSettingsBtn = document.getElementById('soloSelectSettingsBtn');
+const soloTrackList = document.getElementById('soloTrackList');
+
+const lobbyMenu = document.getElementById('lobbyMenu');
+const lobbyBackBtn = document.getElementById('lobbyBackBtn');
+const lobbyOnlineBadge = document.getElementById('lobbyOnlineBadge');
+const quickMatchIdle = document.getElementById('quickMatchIdle');
+const quickMatchSearching = document.getElementById('quickMatchSearching');
+const quickMatchBtn = document.getElementById('quickMatchBtn');
+const cancelMatchBtn = document.getElementById('cancelMatchBtn');
+const createRoomBtn = document.getElementById('createRoomBtn');
+const joinCodeInput = document.getElementById('joinCodeInput');
+const joinRoomBtn = document.getElementById('joinRoomBtn');
+const lobbyError = document.getElementById('lobbyError');
+const serverUrlInput = document.getElementById('serverUrlInput');
+const saveServerUrlBtn = document.getElementById('saveServerUrlBtn');
+const serverStatusTag = document.getElementById('serverStatusTag');
+
+const roomMenu = document.getElementById('roomMenu');
+const leaveRoomBtn = document.getElementById('leaveRoomBtn');
+const roomCodeDisplay = document.getElementById('roomCodeDisplay');
+const copyInviteBtn = document.getElementById('copyInviteBtn');
+const copyFeedback = document.getElementById('copyFeedback');
+const slot1Name = document.getElementById('slot1Name');
+const slot1Status = document.getElementById('slot1Status');
+const slot2Name = document.getElementById('slot2Name');
+const slot2Status = document.getElementById('slot2Status');
+const readyToggleBtn = document.getElementById('readyToggleBtn');
+
+const songVoteOverlay = document.getElementById('songVoteOverlay');
+const voteTimerEl = document.getElementById('voteTimer');
+const voteTimerBar = document.getElementById('voteTimerBar');
+const voteCandidates = document.getElementById('voteCandidates');
+const voteStatusLine = document.getElementById('voteStatusLine');
+
+const voteResultOverlay = document.getElementById('voteResultOverlay');
+const voteResultTitle = document.getElementById('voteResultTitle');
+const voteResultArtist = document.getElementById('voteResultArtist');
+const voteResultAccent = document.getElementById('voteResultAccent');
+const voteResultBadges = document.getElementById('voteResultBadges');
+
+const countdownOverlay = document.getElementById('countdownOverlay');
+const countdownNumber = document.getElementById('countdownNumber');
+const countdownTrackLabel = document.getElementById('countdownTrackLabel');
+
+const pauseMenu = document.getElementById('pauseMenu');
+const pauseTitle = document.getElementById('pauseTitle');
+const resumeButton = document.getElementById('resumeButton');
+const restartFromPauseButton = document.getElementById('restartFromPauseButton');
+const exitToMenuButton = document.getElementById('exitToMenuButton');
+const autoSliceRow = document.getElementById('autoSliceRow');
+const autoSliceSwitch = document.getElementById('autoSliceSwitch');
+const sfxSwitch = document.getElementById('sfxSwitch');
+const volumeSlider = document.getElementById('volumeSlider');
+
+const soloGameOverMenu = document.getElementById('soloGameOverMenu');
+const finalScoreEl = document.getElementById('finalScore');
+const highScoreMenuEl = document.getElementById('highScoreMenu');
+const soloRestartBtn = document.getElementById('soloRestartBtn');
+const soloBackMenuBtn = document.getElementById('soloBackMenuBtn');
+
+const versusResultMenu = document.getElementById('versusResultMenu');
+const versusResultTitle = document.getElementById('versusResultTitle');
+const versusResultSubtitle = document.getElementById('versusResultSubtitle');
+const resultMyName = document.getElementById('resultMyName');
+const resultMyScore = document.getElementById('resultMyScore');
+const resultMyCombo = document.getElementById('resultMyCombo');
+const resultMyBombs = document.getElementById('resultMyBombs');
+const resultOppName = document.getElementById('resultOppName');
+const resultOppScore = document.getElementById('resultOppScore');
+const resultOppCombo = document.getElementById('resultOppCombo');
+const resultOppBombs = document.getElementById('resultOppBombs');
+const rematchStatusText = document.getElementById('rematchStatusText');
+const rematchBtn = document.getElementById('rematchBtn');
+const versusLeaveAfterBtn = document.getElementById('versusLeaveAfterBtn');
+
+// ==================== STATE ====================
+const audio = new AudioController(document.getElementById('backgroundMusic'));
+const net = new NetworkClient();
+
+let activeMode = 'menu'; // 'menu' | 'solo' | 'versus'
+let epilepsyDismissed = false;
+let trackHighScores = {};
+try {
+    trackHighScores = JSON.parse(localStorage.getItem('beatNinjaTrackHighScores') || '{}') || {};
+} catch {
+    trackHighScores = {};
+}
+let currentRoom = null;
+let myReady = false;
+let currentSoloTrack = null;
+let previewingTrackId = null;
+let soloCountdownTimer = null;
+let pendingRoomFromUrl = new URLSearchParams(window.location.search).get('room');
+let stateSyncTimer = null;
+let lastFrameTime = performance.now();
+
+// Vote UI state
+let voteCountdownInterval = null;
+let voteEndTime = 0;
+let myVoteId = null;
+
+function generateRandomNinjaName() {
+    return `Ninja-${Math.floor(100 + Math.random() * 900)}`;
+}
+
+function getTrackHighScore(trackId) {
+    return Number(trackHighScores[trackId] || 0);
+}
+
+function saveTrackHighScore(trackId, score) {
+    if (!trackId) return 0;
+    const prev = getTrackHighScore(trackId);
+    if (score > prev) {
+        trackHighScores[trackId] = score;
+        localStorage.setItem('beatNinjaTrackHighScores', JSON.stringify(trackHighScores));
+        return score;
+    }
+    return prev;
+}
+
+// Load custom player name if user set one, otherwise generate a fresh random Ninja-XXX
+localStorage.removeItem('beatNinjaPlayerName');
+const customSavedName = localStorage.getItem('beatNinjaCustomName');
+const generatedDefaultName = generateRandomNinjaName();
+playerNameInput.value = customSavedName || generatedDefaultName;
+
+volumeSlider.value = Math.round(audio.volume * 100);
+sfxSwitch.checked = audio.sfxEnabled;
+autoSliceSwitch.checked = localStorage.getItem('beatNinjaAutoSlice') === 'true';
+
+// ==================== HELPERS ====================
+function getPlayerName() {
+    const val = playerNameInput.value.trim().slice(0, 16);
+    return val || generatedDefaultName;
+}
+
+function updateLifeSegments(container, lives, activeColorClass = 'bg-blue-500') {
+    const segments = container.querySelectorAll('.life-segment');
+    segments.forEach((seg, idx) => {
+        seg.classList.remove('bg-blue-500', 'bg-red-500', 'bg-blue-500', 'bg-red-500', 'bg-gray-600');
+        seg.classList.add(idx < lives ? activeColorClass : 'bg-gray-600');
+    });
+}
+
+function updateMultiplierElement(el, mult) {
+    el.textContent = `x${mult}`;
+    if (mult > 1) {
+        el.classList.remove('text-gray-500');
+        el.classList.add('text-yellow-400');
+    } else {
+        el.classList.remove('text-yellow-400');
+        el.classList.add('text-gray-500');
+    }
+}
+
+function updateScoreLead() {
+    if (activeMode !== 'versus') return;
+    const diff = localBoard.score - remoteBoard.score;
+    scoreLeadBadge.classList.remove('text-blue-300', 'text-red-300', 'text-gray-300');
+    if (diff > 0) {
+        scoreLeadBadge.textContent = `+${diff} LEAD`;
+        scoreLeadBadge.classList.add('text-blue-300');
+    } else if (diff < 0) {
+        scoreLeadBadge.textContent = `${diff} BEHIND`;
+        scoreLeadBadge.classList.add('text-red-300');
+    } else {
+        scoreLeadBadge.textContent = 'TIED';
+        scoreLeadBadge.classList.add('text-gray-300');
+    }
+}
+
+function spawnSabotageProjectile(direction, count = 1) {
+    const orb = document.createElement('div');
+    orb.className = `absolute top-1/2 px-3 py-1.5 rounded-full font-extrabold text-xs sm:text-sm shadow-lg flex items-center gap-1 ${
+        direction === 'right'
+            ? 'bg-gradient-to-r from-blue-500 to-amber-400 text-slate-950 sabotage-fly-right'
+            : 'bg-gradient-to-r from-red-500 to-orange-400 text-white sabotage-fly-left'
+    }`;
+    orb.textContent = count > 1 ? `⚡💣 x${count}` : '⚡💣';
+    sabotageFxLayer.appendChild(orb);
+    setTimeout(() => orb.remove(), 700);
+}
+
+function difficultyBadgeClass(diff) {
+    return {
+        Chill: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+        Medium: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+        Hard: 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+    }[diff] || 'bg-gray-700 text-gray-300';
+}
+
+// ==================== SCREEN MANAGEMENT ====================
+function clearSoloCountdown() {
+    if (soloCountdownTimer) {
+        clearInterval(soloCountdownTimer);
+        soloCountdownTimer = null;
+    }
+}
+
+function showScreen(screen) {
+    if (screen !== 'solo') {
+        clearSoloCountdown();
+    }
+    startMenu.classList.add('hidden');
+    soloSelectMenu.classList.add('hidden');
+    lobbyMenu.classList.add('hidden');
+    roomMenu.classList.add('hidden');
+    songVoteOverlay.classList.add('hidden');
+    voteResultOverlay.classList.add('hidden');
+    soloGameOverMenu.classList.add('hidden');
+    versusResultMenu.classList.add('hidden');
+    pauseMenu.classList.add('hidden');
+    pauseMenu.classList.remove('flex');
+    countdownOverlay.classList.add('hidden');
+
+    if (screen === 'start') {
+        soloView.classList.remove('hidden');
+        versusView.classList.add('hidden');
+        soloHud.classList.add('hidden');
+        startMenu.classList.remove('hidden');
+        activeMode = 'menu';
+        if (epilepsyDismissed) {
+            audio.startMenuMusic();
+        }
+    } else if (screen === 'soloSelect') {
+        soloView.classList.remove('hidden');
+        versusView.classList.add('hidden');
+        soloHud.classList.add('hidden');
+        soloSelectMenu.classList.remove('hidden');
+        activeMode = 'menu';
+    } else if (screen === 'lobby') {
+        soloView.classList.remove('hidden');
+        versusView.classList.add('hidden');
+        soloHud.classList.add('hidden');
+        lobbyMenu.classList.remove('hidden');
+        activeMode = 'menu';
+    } else if (screen === 'room') {
+        soloView.classList.remove('hidden');
+        versusView.classList.add('hidden');
+        soloHud.classList.add('hidden');
+        roomMenu.classList.remove('hidden');
+        activeMode = 'menu';
+    } else if (screen === 'solo') {
+        versusView.classList.add('hidden');
+        soloView.classList.remove('hidden');
+        soloHud.classList.remove('hidden');
+        activeMode = 'solo';
+    } else if (screen === 'versus') {
+        soloView.classList.add('hidden');
+        soloHud.classList.add('hidden');
+        versusView.classList.remove('hidden');
+        activeMode = 'versus';
+    }
+}
+
+function showLobbyError(msg) {
+    lobbyError.textContent = msg;
+    lobbyError.classList.remove('hidden');
+    setTimeout(() => lobbyError.classList.add('hidden'), 4000);
+}
+
+// ==================== SOLO TRACK SELECT ====================
+function buildSoloTrackList() {
+    soloTrackList.innerHTML = '';
+    TRACKS.forEach(track => {
+        const best = getTrackHighScore(track.id);
+        const isPreviewing = previewingTrackId === track.id;
+
+        const card = document.createElement('div');
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.className = `cursor-pointer text-left p-4 rounded-2xl bg-slate-900/80 hover:bg-slate-800 border-2 transition-all group ${
+            isPreviewing ? 'border-blue-400/75 shadow-[0_0_20px_rgba(59,130,246,0.22)]' : 'border-transparent hover:border-blue-500/50'
+        }`;
+        card.style.setProperty('--accent', track.accent);
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="font-black text-base text-white truncate">${track.title}</span>
+                <span class="text-xs px-2 py-0.5 rounded-full font-bold shrink-0 ${difficultyBadgeClass(track.difficulty)}">${track.difficulty}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 mb-2.5">
+                <p class="text-xs text-gray-400 truncate">${track.artist}</p>
+                <span class="text-[11px] font-bold shrink-0 ${best > 0 ? 'text-yellow-400' : 'text-gray-500'}">
+                    🏆 ${best > 0 ? best.toLocaleString() : '—'}
+                </span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 text-[11px] text-gray-500 font-mono">
+                    <span>🎵 ${track.bpm}</span>
+                    <span>⬆⬇ ${track.noteCount}</span>
+                    <span>💣 ${track.bombCount}</span>
+                </div>
+                <button type="button" data-preview-id="${track.id}" class="preview-track-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
+                    isPreviewing
+                        ? 'bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.45)]'
+                        : 'bg-slate-800 hover:bg-slate-700 text-blue-300 border border-white/10'
+                }">
+                    ${isPreviewing ? '⏹ Stop' : '▶ Preview'}
+                </button>
+            </div>
+            <div class="mt-2.5 h-0.5 rounded-full" style="background:${track.accent}; opacity:${isPreviewing ? 0.95 : 0.45}"></div>
+        `;
+
+        const previewBtn = card.querySelector('.preview-track-btn');
+        previewBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            audio.ensureContext();
+            if (previewingTrackId === track.id) {
+                previewingTrackId = null;
+                audio.stopPreview(true);
+            } else {
+                previewingTrackId = track.id;
+                audio.playPreview(track.src, 22);
+            }
+            buildSoloTrackList();
+        });
+
+        const launchTrack = () => {
+            previewingTrackId = null;
+            audio.ensureContext();
+            audio.stopMenuMusic();
+            currentSoloTrack = track;
+            startSolo(track);
+        };
+
+        card.addEventListener('click', launchTrack);
+        card.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                launchTrack();
+            }
+        });
+
+        soloTrackList.appendChild(card);
+    });
+}
+
+// ==================== GAME BOARDS ====================
+const soloBoard = new BeatNinjaBoard(soloCanvas, {
+    mode: 'solo',
+    audio,
+    autoSizeToContainer: true,
+    callbacks: {
+        onHudUpdate(h) {
+            soloScoreEl.textContent = h.score;
+            updateLifeSegments(soloLifeBar, h.lives, 'bg-blue-500');
+            updateMultiplierElement(soloMultiplierEl, h.multiplier);
+            if (soloSpeedBadge) {
+                soloSpeedBadge.textContent = h.speedMultiplier > 1
+                    ? `🔥 ${h.speedMultiplier.toFixed(2).replace(/\.?0+$/, '')}x`
+                    : '1.0x Speed';
+            }
+        },
+        onMultiplierChange(mult, up) {
+            if (up) {
+                soloMultiplierEl.classList.add('multiplier-bounce');
+                setTimeout(() => soloMultiplierEl.classList.remove('multiplier-bounce'), 550);
+            }
+        },
+        onFullLifeBounce() {
+            soloLifeBar.classList.add('shake');
+            setTimeout(() => soloLifeBar.classList.remove('shake'), 450);
+        },
+        onGameOver(stats) {
+            soloHud.classList.add('hidden');
+            audio.pauseMusic();
+            audio.defeat();
+            finalScoreEl.textContent = stats.score;
+            const trackId = currentSoloTrack?.id;
+            const trackBest = saveTrackHighScore(trackId, stats.score);
+            highScoreMenuEl.textContent = trackBest;
+            soloGameOverMenu.classList.remove('hidden');
+        }
+    }
+});
+
+const localBoard = new BeatNinjaBoard(localVersusCanvas, {
+    mode: 'versus',
+    audio,
+    worldWidth: VERSUS_WIDTH,
+    worldHeight: VERSUS_HEIGHT,
+    callbacks: {
+        onHudUpdate(h) {
+            localScoreEl.textContent = h.score;
+            updateLifeSegments(localLifeBar, h.lives, 'bg-blue-500');
+            updateMultiplierElement(localMultiplierEl, h.multiplier);
+            localSabotageBar.style.width = `${Math.min(100, Math.round(h.sabotageCharge))}%`;
+            localBombsSentEl.textContent = h.bombsSent;
+            if (versusSpeedBadge && h.speedMultiplier > 1) {
+                versusSpeedBadge.textContent = `🔥 ${h.speedMultiplier.toFixed(2).replace(/\.?0+$/, '')}x`;
+            }
+            updateScoreLead();
+        },
+        onMultiplierChange(mult, up) {
+            if (up) {
+                localMultiplierEl.classList.add('multiplier-bounce');
+                setTimeout(() => localMultiplierEl.classList.remove('multiplier-bounce'), 550);
+            }
+        },
+        onFullLifeBounce() {
+            localLifeBar.classList.add('shake');
+            setTimeout(() => localLifeBar.classList.remove('shake'), 450);
+        },
+        onSendSabotage(count) {
+            spawnSabotageProjectile('right', count);
+            net.send({ type: 'send_sabotage', count });
+        },
+        onGameOver(stats) {
+            stopStateSync();
+            net.send({ type: 'player_lost', stats });
+        }
+    }
+});
+
+const remoteBoard = new BeatNinjaBoard(remoteVersusCanvas, {
+    mode: 'mirror',
+    worldWidth: VERSUS_WIDTH,
+    worldHeight: VERSUS_HEIGHT,
+    callbacks: {
+        onHudUpdate(h) {
+            remoteScoreEl.textContent = h.score;
+            updateLifeSegments(remoteLifeBar, h.lives, 'bg-red-500');
+            updateMultiplierElement(remoteMultiplierEl, h.multiplier);
+            remoteSabotageBar.style.width = `${Math.min(100, Math.round(h.sabotageCharge))}%`;
+            remoteBombsSentEl.textContent = h.bombsSent;
+            updateScoreLead();
+        }
+    }
+});
+
+// ==================== SOLO FLOW ====================
+function beginSoloPlayback(track) {
+    countdownOverlay.classList.add('hidden');
+    audio.ensureContext();
+    audio.countdownTick(true);
+
+    soloBoard.reset(track);
+    audio.playTrack(track.src, 1.0, () => {
+        // audio ended → board will detect via drift fallback, but also handle here
+        if (soloBoard.state === 'playing') {
+            soloBoard.handleSongEnded();
+        }
+    });
+}
+
+function startSolo(track) {
+    clearSoloCountdown();
+    audio.ensureContext();
+    audio.stopMenuMusic();
+    showScreen('solo');
+    soloBoard.resize();
+    soloBoard.setAutoSlice(autoSliceSwitch.checked);
+    soloBoard.stop('idle');
+    soloBoard.blocks = [];
+    soloBoard.particles = [];
+    soloBoard.floatingTexts = [];
+    soloBoard.draw();
+
+    if (soloTrackBadge) soloTrackBadge.textContent = `${track.title} — ${track.artist}`;
+    if (soloSpeedBadge) soloSpeedBadge.textContent = '1.0x Speed';
+    soloScoreEl.textContent = '0';
+    updateLifeSegments(soloLifeBar, 4, 'bg-blue-500');
+    updateMultiplierElement(soloMultiplierEl, 1);
+
+    let count = 3;
+    const renderTick = () => {
+        countdownOverlay.classList.remove('hidden');
+        if (countdownTrackLabel) {
+            countdownTrackLabel.textContent = `${track.title} — Get Ready!`;
+        }
+        countdownNumber.textContent = String(count);
+        countdownNumber.classList.remove('countdown-pop');
+        void countdownNumber.offsetWidth;
+        countdownNumber.classList.add('countdown-pop');
+        audio.countdownTick(false);
+    };
+
+    renderTick();
+    soloCountdownTimer = setInterval(() => {
+        if (activeMode !== 'solo') {
+            clearSoloCountdown();
+            return;
+        }
+        count -= 1;
+        if (count > 0) {
+            renderTick();
+        } else {
+            clearSoloCountdown();
+            beginSoloPlayback(track);
+        }
+    }, 1000);
+}
+
+function restartSoloCurrentTrack() {
+    if (!currentSoloTrack) return;
+    startSolo(currentSoloTrack);
+}
+
+function pauseSolo() {
+    if (activeMode !== 'solo' || soloBoard.state !== 'playing') return;
+    soloBoard.pause();
+    audio.pauseMusic();
+    soloHud.classList.add('hidden');
+    pauseTitle.textContent = 'Paused';
+    resumeButton.classList.remove('hidden');
+    restartFromPauseButton.classList.remove('hidden');
+    exitToMenuButton.classList.remove('hidden');
+    autoSliceRow.classList.remove('hidden');
+    exitToMenuButton.textContent = 'Back to Main Menu';
+    resumeButton.textContent = 'Resume';
+    pauseMenu.classList.remove('hidden');
+    pauseMenu.classList.add('flex');
+}
+
+function openSoloSelectSettings() {
+    pauseTitle.textContent = 'Solo Settings';
+    resumeButton.textContent = 'Done';
+    resumeButton.classList.remove('hidden');
+    restartFromPauseButton.classList.add('hidden');
+    exitToMenuButton.classList.add('hidden');
+    autoSliceRow.classList.remove('hidden');
+    pauseMenu.classList.remove('hidden');
+    pauseMenu.classList.add('flex');
+}
+
+function resumeGameModal() {
+    pauseMenu.classList.add('hidden');
+    pauseMenu.classList.remove('flex');
+    if (activeMode === 'solo') {
+        soloBoard.resume();
+        soloHud.classList.remove('hidden');
+        audio.resumeMusic();
+    }
+}
+
+function openVersusSettings() {
+    if (activeMode !== 'versus') return;
+    pauseTitle.textContent = 'Match Settings';
+    resumeButton.textContent = 'Back to Match';
+    resumeButton.classList.remove('hidden');
+    restartFromPauseButton.classList.add('hidden');
+    exitToMenuButton.classList.remove('hidden');
+    autoSliceRow.classList.add('hidden');
+    exitToMenuButton.textContent = 'Forfeit & Leave Match';
+    pauseMenu.classList.remove('hidden');
+    pauseMenu.classList.add('flex');
+}
+
+// ==================== VERSUS FLOW ====================
+function startStateSync() {
+    stopStateSync();
+    stateSyncTimer = setInterval(() => {
+        if (activeMode === 'versus' && localBoard.state === 'playing') {
+            net.send({
+                type: 'state_update',
+                state: localBoard.exportNetworkState()
+            });
+        }
+    }, 50); // 20 Hz
+}
+
+function stopStateSync() {
+    if (stateSyncTimer) {
+        clearInterval(stateSyncTimer);
+        stateSyncTimer = null;
+    }
+}
+
+function stopVoteCountdown() {
+    if (voteCountdownInterval) {
+        clearInterval(voteCountdownInterval);
+        voteCountdownInterval = null;
+    }
+}
+
+function startVoteCountdown(durationSec) {
+    stopVoteCountdown();
+    voteEndTime = Date.now() + durationSec * 1000;
+    voteCountdownInterval = setInterval(() => {
+        const remaining = Math.max(0, (voteEndTime - Date.now()) / 1000);
+        voteTimerEl.textContent = Math.ceil(remaining);
+        voteTimerBar.style.width = `${(remaining / durationSec) * 100}%`;
+        if (remaining <= 0) stopVoteCountdown();
+    }, 100);
+}
+
+function renderVoteScreen(candidates, myVote, bothVoted) {
+    voteCandidates.innerHTML = '';
+    candidates.forEach(rawTrack => {
+        const track = getTrackById(rawTrack.id) || rawTrack;
+        const isVoted = myVote === track.id;
+        const btn = document.createElement('button');
+        btn.className = `relative text-left p-4 rounded-2xl border-2 transition-all ${
+            isVoted
+                ? 'border-blue-400 bg-blue-500/15 shadow-[0_0_18px_rgba(59,130,246,0.3)]'
+                : 'border-white/10 bg-slate-900/70 hover:border-white/25'
+        }`;
+        btn.disabled = Boolean(myVote);
+        btn.innerHTML = `
+            <div class="flex items-center justify-between mb-1.5">
+                <span class="font-black text-sm sm:text-base text-white truncate max-w-[140px]">${track.title}</span>
+                <span class="text-[11px] px-2 py-0.5 rounded-full font-bold ${difficultyBadgeClass(track.difficulty)}">${track.difficulty}</span>
+            </div>
+            <p class="text-xs text-gray-400 mb-2">${track.artist}</p>
+            <div class="flex items-center gap-2 text-[11px] text-gray-500 font-mono">
+                <span>${track.bpm} BPM</span>
+                <span>${track.noteCount ?? '--'} notes</span>
+            </div>
+            <div class="absolute top-3 right-3 text-lg">${isVoted ? '✅' : ''}</div>
+        `;
+        btn.addEventListener('click', () => {
+            if (myVote) return;
+            myVoteId = track.id;
+            net.send({ type: 'vote_song', trackId: track.id });
+            renderVoteScreen(candidates, myVoteId, bothVoted);
+        });
+        voteCandidates.appendChild(btn);
+    });
+
+    if (bothVoted) {
+        voteStatusLine.textContent = 'Both players voted — finalizing...';
+    } else if (myVote) {
+        voteStatusLine.textContent = 'Voted! Waiting for opponent...';
+    } else {
+        voteStatusLine.textContent = 'Pick a track to play!';
+    }
+}
+
+function showVoteResult(track) {
+    stopVoteCountdown();
+    songVoteOverlay.classList.add('hidden');
+    voteResultOverlay.classList.remove('hidden');
+    voteResultTitle.textContent = track.title;
+    voteResultArtist.textContent = track.artist;
+    voteResultAccent.style.background = track.accent;
+    voteResultBadges.innerHTML = `
+        <span class="text-[11px] px-2.5 py-1 rounded-full font-bold ${difficultyBadgeClass(track.difficulty)}">${track.difficulty}</span>
+        <span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-slate-700 text-gray-300 font-mono">${track.bpm} BPM</span>
+        <span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-slate-700 text-gray-300">${track.noteCount} notes</span>
+    `;
+}
+
+function renderRoomStaging(room) {
+    currentRoom = room;
+    roomCodeDisplay.textContent = room.code;
+    copyFeedback.textContent = '';
+
+    const p1 = room.players[0];
+    const p2 = room.players[1];
+
+    if (p1) {
+        slot1Name.textContent = p1.name + (p1.id === net.playerId ? ' (You)' : '');
+        slot1Status.textContent = p1.ready ? 'READY' : 'Not Ready';
+        slot1Status.className = p1.ready
+            ? 'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+            : 'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-700 text-gray-300';
+    }
+
+    if (p2) {
+        slot2Name.textContent = p2.name + (p2.id === net.playerId ? ' (You)' : '');
+        slot2Name.classList.remove('text-gray-500');
+        slot2Status.textContent = p2.ready ? 'READY' : 'Not Ready';
+        slot2Status.className = p2.ready
+            ? 'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+            : 'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-700 text-gray-300';
+    } else {
+        slot2Name.textContent = 'Waiting...';
+        slot2Name.classList.add('text-gray-500');
+        slot2Status.textContent = 'Empty';
+        slot2Status.className = 'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-800 text-gray-500';
+    }
+
+    const me = room.players.find(p => p.id === net.playerId);
+    myReady = Boolean(me?.ready);
+
+    if (room.players.length < 2) {
+        readyToggleBtn.disabled = true;
+        readyToggleBtn.textContent = 'Waiting for Opponent...';
+    } else {
+        readyToggleBtn.disabled = false;
+        readyToggleBtn.textContent = myReady ? 'Cancel Ready' : 'Ready Up!';
+        readyToggleBtn.className = myReady
+            ? 'w-full py-3.5 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xl transition'
+            : 'w-full py-3.5 rounded-full bg-blue-500 hover:bg-blue-400 text-white font-black text-xl transition';
+    }
+}
+
+function prepareVersusArena(room, track = null) {
+    currentRoom = room;
+    const me = room.players.find(p => p.id === net.playerId) || { name: getPlayerName() };
+    const opp = room.players.find(p => p.id !== net.playerId) || { name: 'Opponent' };
+
+    localPlayerNameHud.textContent = me.name;
+    remotePlayerNameHud.textContent = opp.name;
+    versusRoomBadge.textContent = room.isQuickMatch ? 'QUICK MATCH' : `ROOM ${room.code}`;
+    versusSpeedBadge.textContent = '1.0x';
+    if (track) {
+        versusTrackBadge.textContent = `${track.title} — ${track.artist}`;
+    } else {
+        versusTrackBadge.textContent = 'Voting...';
+    }
+
+    // Reset HUD counters for a clean fresh match / rematch
+    localScoreEl.textContent = '0';
+    remoteScoreEl.textContent = '0';
+    updateMultiplierElement(localMultiplierEl, 1);
+    updateMultiplierElement(remoteMultiplierEl, 1);
+    updateLifeSegments(localLifeBar, 4, 'bg-blue-500');
+    updateLifeSegments(remoteLifeBar, 4, 'bg-red-500');
+    localSabotageBar.style.width = '0%';
+    remoteSabotageBar.style.width = '0%';
+    localBombsSentEl.textContent = '0';
+    remoteBombsSentEl.textContent = '0';
+    scoreLeadBadge.textContent = 'TIED';
+    scoreLeadBadge.classList.remove('text-cyan-300', 'text-rose-300');
+    scoreLeadBadge.classList.add('text-gray-300');
+
+    showScreen('versus');
+    localBoard.resize();
+    remoteBoard.resize();
+    localBoard.stop('idle');
+    remoteBoard.stop('idle');
+    localBoard.draw();
+    remoteBoard.draw();
+}
+
+function startVersusMatch(trackId, seed, room) {
+    const track = getTrackById(trackId);
+    prepareVersusArena(room, track);
+    voteResultOverlay.classList.add('hidden');
+    countdownOverlay.classList.add('hidden');
+
+    audio.ensureContext();
+    audio.countdownTick(true);
+
+    localBoard.reset(track);
+    remoteBoard.reset(track);
+    remoteBoard.state = 'playing';
+
+    startStateSync();
+    audio.playTrack(track.src, 1.0, () => {
+        if (localBoard.state === 'playing') {
+            localBoard.handleSongEnded();
+        }
+    });
+}
+
+// ==================== NETWORK EVENTS ====================
+if (serverUrlInput) {
+    serverUrlInput.value = net.getConfiguredServerUrl();
+}
+
+net.on('connection_change', ({ connected, offline, noServer, mixedContent }) => {
+    connectionPill.classList.remove('text-gray-300', 'text-gray-400', 'text-emerald-400', 'text-rose-400');
+    if (serverStatusTag) {
+        serverStatusTag.classList.remove('text-gray-400', 'text-emerald-400', 'text-rose-400');
+    }
+
+    if (connected) {
+        connectionPill.textContent = 'Connected';
+        connectionPill.classList.add('text-emerald-400');
+        if (serverStatusTag) {
+            serverStatusTag.textContent = 'Connected';
+            serverStatusTag.classList.add('text-emerald-400');
+        }
+        versusModeBtn.disabled = false;
+        net.send({ type: 'set_name', name: getPlayerName() });
+
+        if (pendingRoomFromUrl) {
+            const code = pendingRoomFromUrl.trim().toUpperCase().slice(0, 4);
+            pendingRoomFromUrl = null;
+            if (code) {
+                showScreen('lobby');
+                net.send({ type: 'join_room', code, name: getPlayerName() });
+            }
+        }
+    } else if (mixedContent) {
+        connectionPill.textContent = 'Use wss:// URL';
+        connectionPill.classList.add('text-rose-400');
+        if (serverStatusTag) {
+            serverStatusTag.textContent = 'HTTPS requires wss://';
+            serverStatusTag.classList.add('text-rose-400');
+        }
+    } else if (noServer) {
+        connectionPill.textContent = 'No Server Set';
+        connectionPill.classList.add('text-gray-400');
+        if (serverStatusTag) {
+            serverStatusTag.textContent = 'Paste your PC server URL below';
+            serverStatusTag.classList.add('text-gray-400');
+        }
+    } else if (offline) {
+        connectionPill.textContent = 'Offline (Solo Ready)';
+        connectionPill.classList.add('text-gray-400');
+        if (serverStatusTag) {
+            serverStatusTag.textContent = 'Offline';
+            serverStatusTag.classList.add('text-gray-400');
+        }
+    } else {
+        connectionPill.textContent = 'Reconnecting...';
+        connectionPill.classList.add('text-rose-400');
+        if (serverStatusTag) {
+            serverStatusTag.textContent = 'Connecting...';
+            serverStatusTag.classList.add('text-rose-400');
+        }
+    }
+});
+
+net.on('server_stats', ({ onlineCount, queueCount }) => {
+    lobbyOnlineBadge.textContent = `${onlineCount} online · ${queueCount} searching`;
+});
+
+net.on('latency', (ms) => {
+    versusPing.textContent = `${ms}ms`;
+});
+
+net.on('queue_joined', () => {
+    quickMatchIdle.classList.add('hidden');
+    quickMatchSearching.classList.remove('hidden');
+});
+
+net.on('queue_cancelled', () => {
+    quickMatchSearching.classList.add('hidden');
+    quickMatchIdle.classList.remove('hidden');
+});
+
+net.on('match_found', ({ room }) => {
+    quickMatchSearching.classList.add('hidden');
+    quickMatchIdle.classList.remove('hidden');
+    audio.stopMenuMusic();
+    // Server will immediately send song_vote_start
+    prepareVersusArena(room);
+});
+
+net.on('room_joined', ({ room }) => {
+    showScreen('room');
+    renderRoomStaging(room);
+});
+
+net.on('room_update', ({ room }) => {
+    currentRoom = room;
+    if (!roomMenu.classList.contains('hidden')) {
+        renderRoomStaging(room);
+    }
+    if (!versusResultMenu.classList.contains('hidden')) {
+        const opp = room.players.find(p => p.id !== net.playerId);
+        if (opp?.rematch) {
+            rematchStatusText.textContent = `${opp.name} wants a rematch!`;
+        }
+    }
+});
+
+net.on('room_error', ({ message }) => {
+    showLobbyError(message);
+});
+
+net.on('left_room', () => {
+    currentRoom = null;
+    stopStateSync();
+    stopVoteCountdown();
+    audio.pauseMusic();
+    audio.startMenuMusic();
+    showScreen('lobby');
+});
+
+net.on('song_vote_start', ({ candidates, durationSec, room }) => {
+    // Always prepare arena cleanly so rematch hides versusResultMenu and clears old boards
+    prepareVersusArena(room);
+    audio.stopMenuMusic();
+    myVoteId = null;
+    versusResultMenu.classList.add('hidden');
+    songVoteOverlay.classList.remove('hidden');
+    voteResultOverlay.classList.add('hidden');
+    countdownOverlay.classList.add('hidden');
+    renderVoteScreen(candidates, null, false);
+    startVoteCountdown(durationSec);
+});
+
+net.on('song_vote_update', ({ votes }) => {
+    const myVote = votes[net.playerId] || myVoteId;
+    const bothVoted = Object.keys(votes).length >= 2;
+    const candidates = Array.from(voteCandidates.querySelectorAll('button')).length;
+    if (candidates === 0) return;
+    // Reconstruct candidates from DOM (track IDs stored as data attrs by renderVoteScreen)
+    // We already have them in voteCandidates — just re-render with updated vote state
+    const room = currentRoom;
+    if (!room) return;
+    // The server will send song_vote_result soon; just update status text
+    if (bothVoted) {
+        voteStatusLine.textContent = 'Both players voted — finalizing...';
+    } else if (myVote) {
+        voteStatusLine.textContent = 'Voted! Waiting for opponent...';
+    }
+});
+
+net.on('song_vote_result', ({ trackId }) => {
+    stopVoteCountdown();
+    const track = getTrackById(trackId);
+    showVoteResult(track);
+});
+
+net.on('match_countdown', ({ count, trackId, room }) => {
+    // Keep vote result visible until countdown finishes
+    voteResultOverlay.classList.add('hidden');
+    songVoteOverlay.classList.add('hidden');
+    countdownOverlay.classList.remove('hidden');
+
+    const track = getTrackById(trackId);
+    if (countdownTrackLabel) {
+        countdownTrackLabel.textContent = track ? `${track.title} — Get Ready!` : 'Get Ready';
+    }
+
+    countdownNumber.textContent = String(count);
+    countdownNumber.classList.remove('countdown-pop');
+    void countdownNumber.offsetWidth;
+    countdownNumber.classList.add('countdown-pop');
+    audio.countdownTick(false);
+});
+
+net.on('match_start', ({ trackId, seed, room }) => {
+    countdownOverlay.classList.add('hidden');
+    startVersusMatch(trackId, seed, room);
+});
+
+net.on('opponent_state', ({ state }) => {
+    if (activeMode === 'versus') {
+        remoteBoard.applyNetworkState(state);
+    }
+});
+
+net.on('incoming_sabotage', ({ count }) => {
+    if (activeMode === 'versus' && localBoard.state === 'playing') {
+        spawnSabotageProjectile('left', count);
+        localBoard.queueSabotage(count);
+    }
+});
+
+net.on('match_end', ({ winnerId, reason, results }) => {
+    stopStateSync();
+    stopVoteCountdown();
+    localBoard.stop('ended');
+    remoteBoard.stop('ended');
+    audio.pauseMusic();
+    countdownOverlay.classList.add('hidden');
+    songVoteOverlay.classList.add('hidden');
+    voteResultOverlay.classList.add('hidden');
+    pauseMenu.classList.add('hidden');
+    pauseMenu.classList.remove('flex');
+
+    const iWon = winnerId === net.playerId;
+    if (iWon) {
+        audio.victory();
+        versusResultTitle.textContent = 'VICTORY!';
+        versusResultTitle.className = 'text-5xl sm:text-6xl font-black mb-1 text-blue-400';
+    } else {
+        audio.defeat();
+        versusResultTitle.textContent = 'DEFEAT';
+        versusResultTitle.className = 'text-5xl sm:text-6xl font-black mb-1 text-red-500';
+    }
+
+    const reasonText = {
+        knockout: iWon ? 'Opponent ran out of lives!' : 'You ran out of lives!',
+        forfeit: iWon ? 'Opponent forfeited.' : 'You forfeited.',
+        opponent_disconnected: 'Opponent disconnected — you win!',
+        opponent_forfeit: 'Opponent left the match — you win!'
+    };
+    versusResultSubtitle.textContent = reasonText[reason] || '';
+
+    const myStats = results.find(r => r.id === net.playerId) || {
+        name: localPlayerNameHud.textContent, score: localBoard.score,
+        maxCombo: localBoard.maxCombo, bombsSent: localBoard.bombsSent
+    };
+    const oppStats = results.find(r => r.id !== net.playerId) || {
+        name: remotePlayerNameHud.textContent, score: remoteBoard.score,
+        maxCombo: remoteBoard.maxCombo, bombsSent: remoteBoard.bombsSent
+    };
+
+    resultMyName.textContent = myStats.name;
+    resultMyScore.textContent = myStats.score;
+    resultMyCombo.textContent = myStats.maxCombo;
+    resultMyBombs.textContent = myStats.bombsSent;
+    resultOppName.textContent = oppStats.name;
+    resultOppScore.textContent = oppStats.score;
+    resultOppCombo.textContent = oppStats.maxCombo;
+    resultOppBombs.textContent = oppStats.bombsSent;
+
+    rematchStatusText.textContent = '';
+    rematchBtn.disabled = reason === 'opponent_disconnected' || reason === 'opponent_forfeit';
+    rematchBtn.textContent = 'Rematch';
+    versusResultMenu.classList.remove('hidden');
+});
+
+net.on('opponent_left', () => {
+    if (!versusResultMenu.classList.contains('hidden')) {
+        rematchBtn.disabled = true;
+        rematchBtn.textContent = 'Opponent Left';
+        rematchStatusText.textContent = 'Opponent left the room.';
+    }
+});
+
+// ==================== UI LISTENERS ====================
+playerNameInput.addEventListener('change', () => {
+    const val = playerNameInput.value.trim().slice(0, 16);
+    if (val && val !== generatedDefaultName) {
+        localStorage.setItem('beatNinjaCustomName', val);
+    } else if (!val) {
+        localStorage.removeItem('beatNinjaCustomName');
+        playerNameInput.value = generatedDefaultName;
+    }
+    net.send({ type: 'set_name', name: getPlayerName() });
+});
+
+soloModeBtn.addEventListener('click', () => {
+    audio.ensureContext();
+    previewingTrackId = null;
+    buildSoloTrackList();
+    showScreen('soloSelect');
+});
+
+soloSelectBackBtn.addEventListener('click', () => {
+    previewingTrackId = null;
+    audio.stopPreview(true);
+    showScreen('start');
+});
+
+soloSelectSettingsBtn.addEventListener('click', () => {
+    audio.ensureContext();
+    openSoloSelectSettings();
+});
+
+versusModeBtn.addEventListener('click', () => {
+    audio.ensureContext();
+    if (!net.connected) net.connect();
+    net.send({ type: 'set_name', name: getPlayerName() });
+    showScreen('lobby');
+});
+
+lobbyBackBtn.addEventListener('click', () => {
+    net.send({ type: 'cancel_match' });
+    quickMatchSearching.classList.add('hidden');
+    quickMatchIdle.classList.remove('hidden');
+    showScreen('start');
+});
+
+quickMatchBtn.addEventListener('click', () => {
+    if (!net.connected) {
+        showLobbyError('Not connected to the server. Make sure server.js is running.');
+        return;
+    }
+    net.send({ type: 'quick_match', name: getPlayerName() });
+});
+
+cancelMatchBtn.addEventListener('click', () => {
+    net.send({ type: 'cancel_match' });
+});
+
+createRoomBtn.addEventListener('click', () => {
+    if (!net.connected) { showLobbyError('Not connected to the server.'); return; }
+    net.send({ type: 'create_room', name: getPlayerName() });
+});
+
+joinRoomBtn.addEventListener('click', () => {
+    if (!net.connected) { showLobbyError('Not connected to the server.'); return; }
+    const code = joinCodeInput.value.trim().toUpperCase();
+    if (code.length < 4) { showLobbyError('Enter a 4-character room code.'); return; }
+    net.send({ type: 'join_room', code, name: getPlayerName() });
+});
+
+joinCodeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoomBtn.click(); });
+
+if (saveServerUrlBtn && serverUrlInput) {
+    const applyServerUrl = () => {
+        const normalized = net.setServerUrl(serverUrlInput.value);
+        serverUrlInput.value = normalized;
+    };
+    saveServerUrlBtn.addEventListener('click', applyServerUrl);
+    serverUrlInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') applyServerUrl();
+    });
+}
+
+leaveRoomBtn.addEventListener('click', () => { net.send({ type: 'leave_room' }); });
+
+copyInviteBtn.addEventListener('click', async () => {
+    if (!currentRoom) return;
+    const inviteUrl = new URL(window.location.href);
+    inviteUrl.searchParams.set('room', currentRoom.code);
+    const customServer = net.getConfiguredServerUrl();
+    if (customServer) {
+        inviteUrl.searchParams.set('server', customServer);
+    }
+    const url = inviteUrl.toString();
+    try {
+        await navigator.clipboard.writeText(url);
+        copyFeedback.textContent = 'Invite link copied!';
+    } catch {
+        copyFeedback.textContent = `Share code: ${currentRoom.code}`;
+    }
+});
+
+readyToggleBtn.addEventListener('click', () => {
+    net.send({ type: 'set_ready', ready: !myReady });
+});
+
+soloPauseBtn.addEventListener('click', pauseSolo);
+resumeButton.addEventListener('click', resumeGameModal);
+
+restartFromPauseButton.addEventListener('click', () => {
+    pauseMenu.classList.add('hidden');
+    pauseMenu.classList.remove('flex');
+    restartSoloCurrentTrack();
+});
+
+soloRestartBtn.addEventListener('click', restartSoloCurrentTrack);
+
+soloBackMenuBtn.addEventListener('click', () => {
+    soloBoard.stop('idle');
+    audio.pauseMusic();
+    showScreen('start');
+});
+
+exitToMenuButton.addEventListener('click', () => {
+    pauseMenu.classList.add('hidden');
+    pauseMenu.classList.remove('flex');
+    audio.pauseMusic();
+
+    if (activeMode === 'versus') {
+        stopStateSync();
+        stopVoteCountdown();
+        localBoard.stop('ended');
+        remoteBoard.stop('ended');
+        net.send({ type: 'forfeit' });
+        net.send({ type: 'leave_room' });
+        audio.startMenuMusic();
+        showScreen('lobby');
+    } else {
+        soloBoard.stop('idle');
+        showScreen('start');
+    }
+});
+
+versusSettingsBtn.addEventListener('click', openVersusSettings);
+
+rematchBtn.addEventListener('click', () => {
+    rematchBtn.disabled = true;
+    rematchBtn.textContent = 'Waiting for Opponent...';
+    rematchStatusText.textContent = 'Rematch requested!';
+    net.send({ type: 'rematch_request' });
+});
+
+versusLeaveAfterBtn.addEventListener('click', () => {
+    net.send({ type: 'leave_room' });
+    audio.startMenuMusic();
+    showScreen('lobby');
+});
+
+volumeSlider.addEventListener('input', (e) => {
+    audio.setVolume(Number(e.target.value) / 100);
+});
+
+sfxSwitch.addEventListener('change', (e) => {
+    audio.setSfxEnabled(e.target.checked);
+});
+
+autoSliceSwitch.addEventListener('change', (e) => {
+    localStorage.setItem('beatNinjaAutoSlice', String(e.target.checked));
+    soloBoard.setAutoSlice(e.target.checked);
+});
+
+window.addEventListener('resize', () => {
+    if (activeMode === 'solo' || activeMode === 'menu') {
+        soloBoard.resize();
+    } else if (activeMode === 'versus') {
+        localBoard.resize();
+        remoteBoard.resize();
+    }
+});
+
+// ==================== EPILEPSY POPUP & MENU VISUALIZER ====================
+const VIZ_BAR_COUNT = 24;
+const vizLetterEls = [];
+const vizLetterSmooth = [];
+const vizBarEls = [];
+const vizBarSmooth = new Array(VIZ_BAR_COUNT).fill(0);
+let vizBassAvg = 0;
+let vizTitlePunch = 0;
+
+function initMenuVisualizer() {
+    if (menuTitle) {
+        const text = 'BeatNinja VS';
+        // Smooth electric blue (#3b82f6) -> crimson red (#ef4444) gradient across all letters
+        const letterColors = [
+            '#3b82f6', '#4f7cf6', '#6675f5', '#7e6ef2', '#9666ec',
+            '#ad5ee1', '#c457d0', '#d850b8', '#e64b98',
+            '#ee4771', '#ef4444'
+        ];
+        menuTitle.innerHTML = '';
+        let colorIdx = 0;
+        for (const ch of text) {
+            if (ch === ' ') {
+                const spacer = document.createElement('span');
+                spacer.className = 'inline-block w-3 sm:w-4';
+                spacer.innerHTML = '&nbsp;';
+                menuTitle.appendChild(spacer);
+                continue;
+            }
+            const span = document.createElement('span');
+            span.className = 'viz-letter';
+            span.textContent = ch;
+            span.style.color = letterColors[colorIdx] || '#ef4444';
+            menuTitle.appendChild(span);
+            vizLetterEls.push(span);
+            vizLetterSmooth.push(0);
+            colorIdx++;
+        }
+    }
+
+    if (menuVizBars) {
+        menuVizBars.innerHTML = '';
+        for (let i = 0; i < VIZ_BAR_COUNT; i++) {
+            const bar = document.createElement('div');
+            bar.className = 'viz-bar';
+            const t = i / (VIZ_BAR_COUNT - 1);
+            // Smooth continuous gradient from electric blue (217deg) to crimson red (358deg)
+            const hue = Math.round(217 + t * 141);
+            bar.style.backgroundColor = `hsl(${hue}, 90%, 62%)`;
+            bar.style.height = '3px';
+            bar.style.opacity = '0.35';
+            menuVizBars.appendChild(bar);
+            vizBarEls.push(bar);
+        }
+    }
+}
+
+function updateMenuVisualizer(dtSec) {
+    if (activeMode !== 'menu' || startMenu.classList.contains('hidden')) return;
+
+    const viz = audio.getVisualizerData(VIZ_BAR_COUNT);
+    const decay = Math.min(1, dtSec * 14);
+
+    // Rolling average bass for responsive beat-punch detection
+    vizBassAvg = vizBassAvg * 0.88 + viz.bass * 0.12;
+    const rawPunch = Math.min(1.2, Math.max(0, (viz.bass - vizBassAvg) * 3.4) + viz.bass * 0.5);
+    if (rawPunch > vizTitlePunch) {
+        vizTitlePunch = vizTitlePunch + (rawPunch - vizTitlePunch) * Math.min(1, dtSec * 28);
+    } else {
+        vizTitlePunch = vizTitlePunch + (rawPunch - vizTitlePunch) * Math.min(1, dtSec * 10);
+    }
+
+    if (menuTitle) {
+        const scale = 1 + vizTitlePunch * 0.11;
+        const glowRadius = 10 + viz.bass * 26 + vizTitlePunch * 12;
+        const glowAlpha = Math.min(0.85, 0.2 + viz.bass * 0.45 + vizTitlePunch * 0.25);
+        menuTitle.style.transform = `scale(${scale.toFixed(4)})`;
+        menuTitle.style.filter = `drop-shadow(0 0 ${glowRadius.toFixed(1)}px rgba(59, 130, 246, ${glowAlpha.toFixed(2)}))`;
+    }
+
+    if (startMenuCard) {
+        const cardGlow = Math.round(18 + viz.bass * 32);
+        const cardAlpha = (0.08 + viz.bass * 0.18).toFixed(2);
+        startMenuCard.style.boxShadow = `0 20px 50px rgba(0, 0, 0, 0.45), -14px 0 ${cardGlow}px rgba(59, 130, 246, ${cardAlpha}), 14px 0 ${cardGlow}px rgba(239, 68, 68, ${cardAlpha})`;
+    }
+
+    const letterCount = vizLetterEls.length;
+    for (let i = 0; i < letterCount; i++) {
+        const barIdx = Math.min(VIZ_BAR_COUNT - 1, Math.floor((i / Math.max(1, letterCount - 1)) * (VIZ_BAR_COUNT - 1)));
+        const target = Math.min(1, viz.bars[barIdx] * 0.85 + vizTitlePunch * 0.35);
+        vizLetterSmooth[i] += (target - vizLetterSmooth[i]) * (target > vizLetterSmooth[i] ? Math.min(1, dtSec * 26) : decay);
+        const v = vizLetterSmooth[i];
+        const lift = v * 11;
+        const stretchY = 1 + v * 0.16;
+        vizLetterEls[i].style.transform = `translateY(${(-lift).toFixed(2)}px) scaleY(${stretchY.toFixed(3)})`;
+    }
+
+    for (let i = 0; i < vizBarEls.length; i++) {
+        const target = viz.bars[i] || 0;
+        vizBarSmooth[i] += (target - vizBarSmooth[i]) * (target > vizBarSmooth[i] ? Math.min(1, dtSec * 30) : decay);
+        const v = vizBarSmooth[i];
+        vizBarEls[i].style.height = `${(3 + v * 17).toFixed(1)}px`;
+        vizBarEls[i].style.opacity = `${(0.28 + v * 0.72).toFixed(2)}`;
+    }
+}
+
+function dismissEpilepsyOverlay() {
+    if (epilepsyDismissed) return;
+    epilepsyDismissed = true;
+    audio.ensureContext();
+    audio.connectAnalyser();
+    if (activeMode === 'menu') {
+        audio.startMenuMusic();
+    }
+    if (epilepsyOverlay) {
+        epilepsyOverlay.classList.add('opacity-0', 'pointer-events-none');
+        setTimeout(() => epilepsyOverlay.classList.add('hidden'), 300);
+    }
+}
+
+if (epilepsyAcceptBtn) {
+    epilepsyAcceptBtn.addEventListener('click', dismissEpilepsyOverlay);
+}
+window.addEventListener('keydown', (e) => {
+    if (!epilepsyDismissed && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        dismissEpilepsyOverlay();
+    }
+});
+
+// ==================== MAIN ANIMATION LOOP ====================
+function gameLoop(now) {
+    const dtSec = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+
+    if (activeMode === 'solo' || activeMode === 'menu') {
+        soloBoard.update(dtSec);
+        soloBoard.draw();
+        if (activeMode === 'menu') {
+            updateMenuVisualizer(dtSec);
+        }
+    } else if (activeMode === 'versus') {
+        localBoard.update(dtSec);
+        localBoard.draw();
+        remoteBoard.update(dtSec);
+        remoteBoard.draw();
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+// ==================== INIT ====================
+initMenuVisualizer();
+showScreen('start');
+net.connect();
+requestAnimationFrame(gameLoop);
