@@ -1066,7 +1066,7 @@ lobbyBackBtn.addEventListener('click', () => {
 
 quickMatchBtn.addEventListener('click', () => {
     if (!net.connected) {
-        showLobbyError('Not connected to the server. Make sure server.js is running.');
+        showLobbyError('Not connected to the server.');
         return;
     }
     net.send({ type: 'quick_match', name: getPlayerName() });
