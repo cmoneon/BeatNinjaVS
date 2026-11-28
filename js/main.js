@@ -722,10 +722,16 @@ function updateLobbyModeButtons() {
     modeQuickPlayBtn.classList.toggle('mode-card-active-blue', isQuick);
     modeQuickPlayBtn.classList.toggle('mode-card-idle', !isQuick);
     modeQuickPlayBtn.classList.toggle('hover:border-blue-400/50', !isQuick);
+    modeQuickPlayBtn.style.borderColor = isQuick ? '#60a5fa' : 'rgba(255, 255, 255, 0.12)';
+    modeQuickPlayBtn.style.backgroundColor = isQuick ? 'rgba(59, 130, 246, 0.18)' : 'rgba(15, 23, 42, 0.72)';
+    modeQuickPlayBtn.style.boxShadow = isQuick ? '0 0 18px rgba(59, 130, 246, 0.35)' : 'none';
 
     modeInfiniteBtn.classList.toggle('mode-card-active-red', !isQuick);
     modeInfiniteBtn.classList.toggle('mode-card-idle', isQuick);
     modeInfiniteBtn.classList.toggle('hover:border-red-400/50', isQuick);
+    modeInfiniteBtn.style.borderColor = !isQuick ? '#f87171' : 'rgba(255, 255, 255, 0.12)';
+    modeInfiniteBtn.style.backgroundColor = !isQuick ? 'rgba(239, 68, 68, 0.18)' : 'rgba(15, 23, 42, 0.72)';
+    modeInfiniteBtn.style.boxShadow = !isQuick ? '0 0 18px rgba(239, 68, 68, 0.35)' : 'none';
 }
 
 function renderRoomStaging(room) {
