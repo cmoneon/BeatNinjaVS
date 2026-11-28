@@ -210,6 +210,7 @@
                 </div>
                 <p class="text-sm sm:text-base text-gray-300 mb-6">
                     Slice arrows in the right direction, dodge yellow bombs, and build combos!
+                    How To Play: Hold Left-Click while moving your mouse to slice!
                 </p>
 
                 <!-- Nickname Input -->
@@ -223,7 +224,6 @@
                     <button id="soloModeBtn" class="group text-left p-5 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-blue-500/35 hover:border-blue-400 transition-all transform hover:-translate-y-0.5">
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xl font-extrabold text-blue-400">Solo Mode</span>
-                            <span class="text-2xl">🥷</span>
                         </div>
                         <p class="text-xs sm:text-sm text-gray-300">Classic BeatNinja endless survival. Chase your personal best on every track.</p>
                     </button>
@@ -231,9 +231,8 @@
                     <button id="versusModeBtn" class="group text-left p-5 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-red-500/35 hover:border-red-400 transition-all transform hover:-translate-y-0.5">
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xl font-extrabold text-red-400">Online Versus</span>
-                            <span class="text-2xl">⚡</span>
                         </div>
-                        <p class="text-xs sm:text-sm text-gray-300">Real-time split screen! Fill your ⚡ meter to launch sabotage bombs at your rival.</p>
+                        <p class="text-xs sm:text-sm text-gray-300">Real-time split screen! Fill your charge meter to launch sabotage bombs at your rival.</p>
                         <p class="text-xs text-red-300/90 font-semibold mt-2">1v1 Quick Match or Room Code</p>
                     </button>
                 </div>
@@ -241,7 +240,7 @@
                 <div class="grid grid-cols-3 gap-2 text-xs text-gray-400 bg-slate-900/60 rounded-xl p-3 border border-white/5">
                     <div><span class="text-yellow-400 font-bold">Bombs:</span> Avoid slicing</div>
                     <div><span class="text-pink-400 font-bold">Hearts:</span> +1 Life</div>
-                    <div><span class="text-red-400 font-bold">Sabotage:</span> Sends ⚡ bombs</div>
+                    <div><span class="text-red-400 font-bold">Sabotage:</span> Sends charged bombs</div>
                 </div>
             </div>
         </div>
@@ -282,17 +281,17 @@
                     <div class="grid grid-cols-2 gap-3">
                         <button id="modeQuickPlayBtn" type="button" class="text-left p-3.5 rounded-xl border-2 border-blue-400 bg-blue-500/15 shadow-[0_0_16px_rgba(59,130,246,0.22)] transition-all">
                             <div class="flex items-center justify-between mb-1">
-                                <span class="font-extrabold text-sm sm:text-base text-blue-300">⚡ Versus</span>
-                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/25 text-blue-200 font-bold uppercase">1 Song</span>
+                                <span class="font-extrabold text-sm sm:text-base text-blue-300">Versus</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/25 text-blue-200 font-bold uppercase">Single Play</span>
                             </div>
-                            <p class="text-[11px] text-gray-300 leading-snug">Play one song. Most points at the end (or knockout) wins.</p>
+                            <p class="text-[11px] text-gray-300 leading-snug">Most points at the end (or knockout) wins.</p>
                         </button>
                         <button id="modeInfiniteBtn" type="button" class="text-left p-3.5 rounded-xl border-2 border-white/10 bg-slate-900/70 hover:border-red-400/50 transition-all">
                             <div class="flex items-center justify-between mb-1">
-                                <span class="font-extrabold text-sm sm:text-base text-red-300">∞ Versus Infinite</span>
+                                <span class="font-extrabold text-sm sm:text-base text-red-300">Versus Infinite</span>
                                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-200 font-bold uppercase">Endless</span>
                             </div>
-                            <p class="text-[11px] text-gray-400 leading-snug">Loops faster each round until one ninja runs out of lives.</p>
+                            <p class="text-[11px] text-gray-400 leading-snug">The song loops faster each round until one player runs out of lives.</p>
                         </button>
                     </div>
                 </div>
@@ -358,10 +357,10 @@
                 <div class="mb-5">
                     <div class="inline-flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-white/10">
                         <button id="roomModeQuickBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-blue-500 text-white">
-                            ⚡ Versus
+                            Versus
                         </button>
                         <button id="roomModeInfiniteBtn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition text-gray-400 hover:text-white">
-                            ∞ Versus Infinite
+                            Versus Infinite
                         </button>
                     </div>
                     <p id="roomModeHint" class="text-[11px] text-gray-400 mt-1.5">1 song · Most points or knockout wins</p>
