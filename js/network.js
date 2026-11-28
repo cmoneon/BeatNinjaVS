@@ -30,28 +30,10 @@ export class NetworkClient {
         this.reconnectTimer = null;
         this.pingTimer = null;
         this.latencyMs = null;
-
-        // If a ?server=... query param was passed (e.g. from an invite link), save it
-        const params = new URLSearchParams(window.location.search);
-        const paramServer = params.get('server');
-        if (paramServer !== null) {
-            const normalized = normalizeServerUrl(paramServer);
-            if (normalized) {
-                localStorage.setItem(STORAGE_KEY, normalized);
-            } else {
-                localStorage.removeItem(STORAGE_KEY);
-            }
-        }
     }
 
     getConfiguredServerUrl() {
-        const stored = normalizeServerUrl(localStorage.getItem(STORAGE_KEY) || '');
-        if (stored) return stored;
-
-        const fromConfig = normalizeServerUrl(window.BEATNINJA_SERVER_URL || '');
-        if (fromConfig) return fromConfig;
-
-        return '';
+        return normalizeServerUrl(window.BEATNINJA_SERVER_URL || '');
     }
 
     getEffectiveServerUrl() {

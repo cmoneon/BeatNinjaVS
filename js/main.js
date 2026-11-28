@@ -67,9 +67,6 @@ const createRoomBtn = document.getElementById('createRoomBtn');
 const joinCodeInput = document.getElementById('joinCodeInput');
 const joinRoomBtn = document.getElementById('joinRoomBtn');
 const lobbyError = document.getElementById('lobbyError');
-const serverUrlInput = document.getElementById('serverUrlInput');
-const saveServerUrlBtn = document.getElementById('saveServerUrlBtn');
-const serverStatusTag = document.getElementById('serverStatusTag');
 
 const roomMenu = document.getElementById('roomMenu');
 const leaveRoomBtn = document.getElementById('leaveRoomBtn');
@@ -802,23 +799,12 @@ function startVersusMatch(trackId, seed, room) {
 }
 
 // ==================== NETWORK EVENTS ====================
-if (serverUrlInput) {
-    serverUrlInput.value = net.getConfiguredServerUrl();
-}
-
 net.on('connection_change', ({ connected, offline, noServer, mixedContent }) => {
     connectionPill.classList.remove('text-gray-300', 'text-gray-400', 'text-emerald-400', 'text-rose-400');
-    if (serverStatusTag) {
-        serverStatusTag.classList.remove('text-gray-400', 'text-emerald-400', 'text-rose-400');
-    }
 
     if (connected) {
         connectionPill.textContent = 'Connected';
         connectionPill.classList.add('text-emerald-400');
-        if (serverStatusTag) {
-            serverStatusTag.textContent = 'Connected';
-            serverStatusTag.classList.add('text-emerald-400');
-        }
         versusModeBtn.disabled = false;
         net.send({ type: 'set_name', name: getPlayerName() });
 
@@ -833,31 +819,12 @@ net.on('connection_change', ({ connected, offline, noServer, mixedContent }) => 
     } else if (mixedContent) {
         connectionPill.textContent = 'Use wss:// URL';
         connectionPill.classList.add('text-rose-400');
-        if (serverStatusTag) {
-            serverStatusTag.textContent = 'HTTPS requires wss://';
-            serverStatusTag.classList.add('text-rose-400');
-        }
-    } else if (noServer) {
-        connectionPill.textContent = 'No Server Set';
-        connectionPill.classList.add('text-gray-400');
-        if (serverStatusTag) {
-            serverStatusTag.textContent = 'Paste your PC server URL below';
-            serverStatusTag.classList.add('text-gray-400');
-        }
-    } else if (offline) {
+    } else if (noServer || offline) {
         connectionPill.textContent = 'Offline (Solo Ready)';
         connectionPill.classList.add('text-gray-400');
-        if (serverStatusTag) {
-            serverStatusTag.textContent = 'Offline';
-            serverStatusTag.classList.add('text-gray-400');
-        }
     } else {
         connectionPill.textContent = 'Reconnecting...';
         connectionPill.classList.add('text-rose-400');
-        if (serverStatusTag) {
-            serverStatusTag.textContent = 'Connecting...';
-            serverStatusTag.classList.add('text-rose-400');
-        }
     }
 });
 
@@ -1123,27 +1090,12 @@ joinRoomBtn.addEventListener('click', () => {
 
 joinCodeInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') joinRoomBtn.click(); });
 
-if (saveServerUrlBtn && serverUrlInput) {
-    const applyServerUrl = () => {
-        const normalized = net.setServerUrl(serverUrlInput.value);
-        serverUrlInput.value = normalized;
-    };
-    saveServerUrlBtn.addEventListener('click', applyServerUrl);
-    serverUrlInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') applyServerUrl();
-    });
-}
-
 leaveRoomBtn.addEventListener('click', () => { net.send({ type: 'leave_room' }); });
 
 copyInviteBtn.addEventListener('click', async () => {
     if (!currentRoom) return;
     const inviteUrl = new URL(window.location.href);
     inviteUrl.searchParams.set('room', currentRoom.code);
-    const customServer = net.getConfiguredServerUrl();
-    if (customServer) {
-        inviteUrl.searchParams.set('server', customServer);
-    }
     const url = inviteUrl.toString();
     try {
         await navigator.clipboard.writeText(url);
