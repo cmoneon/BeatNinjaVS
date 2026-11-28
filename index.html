@@ -200,7 +200,8 @@
                     <div id="menuVizBars" class="flex items-end justify-center gap-1 h-5 mt-2" aria-hidden="true"></div>
                 </div>
                 <p class="text-sm sm:text-base text-gray-300 mb-6">
-                    Slice arrows in the right direction, dodge yellow bombs, and build combos!
+                    Use your cursor to slice arrows in the right direction, dodge bombs, and build combos!
+                    How to play: Press and hold left-click while moving your mouse to slice
                 </p>
 
                 <!-- Nickname Input -->
@@ -214,7 +215,6 @@
                     <button id="soloModeBtn" class="group text-left p-5 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-blue-500/35 hover:border-blue-400 transition-all transform hover:-translate-y-0.5">
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xl font-extrabold text-blue-400">Solo Mode</span>
-                            <span class="text-2xl">🥷</span>
                         </div>
                         <p class="text-xs sm:text-sm text-gray-300">Classic BeatNinja endless survival. Chase your personal best on every track.</p>
                     </button>
@@ -222,9 +222,8 @@
                     <button id="versusModeBtn" class="group text-left p-5 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-red-500/35 hover:border-red-400 transition-all transform hover:-translate-y-0.5">
                         <div class="flex items-center justify-between mb-2">
                             <span class="text-xl font-extrabold text-red-400">Online Versus</span>
-                            <span class="text-2xl">⚡</span>
                         </div>
-                        <p class="text-xs sm:text-sm text-gray-300">Real-time split screen! Fill your ⚡ meter to launch sabotage bombs at your rival.</p>
+                        <p class="text-xs sm:text-sm text-gray-300">Real-time split screen! Fill your charge meter to launch sabotage bombs at your rival.</p>
                         <p class="text-xs text-red-300/90 font-semibold mt-2">1v1 Quick Match or Room Code</p>
                     </button>
                 </div>
@@ -232,7 +231,7 @@
                 <div class="grid grid-cols-3 gap-2 text-xs text-gray-400 bg-slate-900/60 rounded-xl p-3 border border-white/5">
                     <div><span class="text-yellow-400 font-bold">Bombs:</span> Avoid slicing</div>
                     <div><span class="text-pink-400 font-bold">Hearts:</span> +1 Life</div>
-                    <div><span class="text-red-400 font-bold">Sabotage:</span> Sends ⚡ bombs</div>
+                    <div><span class="text-red-400 font-bold">Sabotage:</span> Sends charged bombs</div>
                 </div>
             </div>
         </div>
@@ -251,9 +250,6 @@
                         Settings
                     </button>
                 </div>
-                <p class="text-xs sm:text-sm text-gray-400 text-center mb-4 shrink-0">
-                    Fixed beatmaps synced to each track. Finish the song to loop with a speed boost!
-                </p>
                 <div id="soloTrackList" class="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1"></div>
             </div>
         </div>
