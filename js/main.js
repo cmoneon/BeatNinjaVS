@@ -719,13 +719,13 @@ function updateLobbyModeButtons() {
     if (!modeQuickPlayBtn || !modeInfiniteBtn) return;
     const isQuick = selectedVersusMode === 'quick';
 
-    modeQuickPlayBtn.className = isQuick
-        ? 'text-left p-3.5 rounded-xl border-2 border-blue-400 bg-blue-500/15 shadow-[0_0_16px_rgba(59,130,246,0.22)] transition-all'
-        : 'text-left p-3.5 rounded-xl border-2 border-white/10 bg-slate-900/70 hover:border-blue-400/50 transition-all';
+    modeQuickPlayBtn.classList.toggle('mode-card-active-blue', isQuick);
+    modeQuickPlayBtn.classList.toggle('mode-card-idle', !isQuick);
+    modeQuickPlayBtn.classList.toggle('hover:border-blue-400/50', !isQuick);
 
-    modeInfiniteBtn.className = !isQuick
-        ? 'text-left p-3.5 rounded-xl border-2 border-red-400 bg-red-500/15 shadow-[0_0_16px_rgba(239,68,68,0.22)] transition-all'
-        : 'text-left p-3.5 rounded-xl border-2 border-white/10 bg-slate-900/70 hover:border-red-400/50 transition-all';
+    modeInfiniteBtn.classList.toggle('mode-card-active-red', !isQuick);
+    modeInfiniteBtn.classList.toggle('mode-card-idle', isQuick);
+    modeInfiniteBtn.classList.toggle('hover:border-red-400/50', isQuick);
 }
 
 function renderRoomStaging(room) {
