@@ -2,12 +2,38 @@ export const VERSUS_WIDTH = 600;
 export const VERSUS_HEIGHT = 800;
 
 const BLOCK_SIZE = 80;
-const DIRECTIONS = ['up', 'down', 'left', 'right'];
+const DIRECTIONS = ['up', 'down', 'left', 'right', 'up-left', 'up-right', 'down-left', 'down-right', 'any'];
 const DIRECTION_ANGLES = {
     up: -Math.PI / 2,
     down: Math.PI / 2,
     left: Math.PI,
-    right: 0
+    right: 0,
+    'up-left': (-3 * Math.PI) / 4,
+    'up-right': -Math.PI / 4,
+    'down-left': (3 * Math.PI) / 4,
+    'down-right': Math.PI / 4
+};
+const NET_DIR_TO_CODE = {
+    up: 'u',
+    down: 'd',
+    left: 'l',
+    right: 'r',
+    'up-left': 'ul',
+    'up-right': 'ur',
+    'down-left': 'dl',
+    'down-right': 'dr',
+    any: 'a'
+};
+const NET_CODE_TO_DIR = {
+    u: 'up',
+    d: 'down',
+    l: 'left',
+    r: 'right',
+    ul: 'up-left',
+    ur: 'up-right',
+    dl: 'down-left',
+    dr: 'down-right',
+    a: 'any'
 };
 const COLORS = ['#ef4444', '#3b82f6'];
 const EDGE_BUFFER = 55;
@@ -274,7 +300,7 @@ export class BeatNinjaBoard {
         }
 
         this.loopCount += 1;
-        this.speedMultiplier = Math.min(2.0, Number((1 + this.loopCount * 0.15).toFixed(2)));
+        this.speedMultiplier = Math.min(4.0, Number((1 + this.loopCount * 0.5).toFixed(2)));
         this.songTime = 0;
         this.nextNoteIdx = 0;
 
@@ -287,7 +313,7 @@ export class BeatNinjaBoard {
             new FloatingText(
                 this.worldWidth / 2,
                 this.worldHeight * 0.32,
-                `🔥 SPEED BOOST ${this.speedMultiplier.toFixed(2).replace(/\.00$/, '')}x!`,
+                `🔥 SPEED BOOST ${this.speedMultiplier.toFixed(2).replace(/\.?0+$/, '')}x!`,
                 '#22d3ee',
                 26
             )
@@ -630,11 +656,17 @@ export class BeatNinjaBoard {
                 return;
             }
 
-            const requiredAngle = DIRECTION_ANGLES[block.direction];
-            const angleDiff = Math.abs(angle - requiredAngle);
-            const tolerance = Math.PI / 2.5;
+            let isCorrectAngle = block.direction === 'any';
+            if (!isCorrectAngle) {
+                const requiredAngle = DIRECTION_ANGLES[block.direction];
+                if (requiredAngle !== undefined) {
+                    const angleDiff = Math.abs(angle - requiredAngle);
+                    const tolerance = Math.PI / 2.5;
+                    isCorrectAngle = Math.min(angleDiff, Math.abs(angleDiff - 2 * Math.PI)) < tolerance;
+                }
+            }
 
-            if (Math.min(angleDiff, Math.abs(angleDiff - 2 * Math.PI)) < tolerance) {
+            if (isCorrectAngle) {
                 block.sliced = true;
                 block.removeTimer = 90;
 
@@ -710,7 +742,7 @@ export class BeatNinjaBoard {
                 y: Math.round(b.y),
                 t: b.type[0],
                 s: b.isSabotage ? 1 : 0,
-                d: b.direction ? b.direction[0] : '',
+                d: b.direction ? (NET_DIR_TO_CODE[b.direction] || '') : '',
                 c: b.colorIndex,
                 sl: b.sliced ? 1 : 0
             })),
@@ -732,7 +764,7 @@ export class BeatNinjaBoard {
         this.speedMultiplier = snapshot.speedMultiplier ?? this.speedMultiplier;
         this.loopCount = snapshot.loopCount ?? this.loopCount;
 
-        const dirMap = { u: 'up', d: 'down', l: 'left', r: 'right' };
+        const dirMap = NET_CODE_TO_DIR;
         const typeMap = { n: 'normal', b: 'bomb', h: 'heart' };
 
         if (Array.isArray(snapshot.blocks)) {
@@ -809,11 +841,12 @@ export class BeatNinjaBoard {
         ctx.fillStyle = '#0f172a';
         ctx.fillRect(0, 0, w, h);
 
-        // 5-Lane subtle guide lines
+        // Lane subtle guide lines (5 for built-in tracks, 4 for Beat Saber custom maps)
+        const laneCount = this.track?.lanes || 5;
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
         ctx.lineWidth = 1;
-        for (let i = 1; i < 5; i++) {
-            const lx = (w / 5) * i;
+        for (let i = 1; i < laneCount; i++) {
+            const lx = (w / laneCount) * i;
             ctx.beginPath();
             ctx.moveTo(lx, 0);
             ctx.lineTo(lx, h);
@@ -921,33 +954,30 @@ export class BeatNinjaBoard {
         ctx.textBaseline = 'middle';
 
         if (block.type === 'normal') {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-            ctx.beginPath();
-            const arrowSize = block.size * 0.3;
-            switch (block.direction) {
-                case 'up':
-                    ctx.moveTo(0, -arrowSize);
-                    ctx.lineTo(arrowSize, 0);
-                    ctx.lineTo(-arrowSize, 0);
-                    break;
-                case 'down':
-                    ctx.moveTo(0, arrowSize);
-                    ctx.lineTo(arrowSize, 0);
-                    ctx.lineTo(-arrowSize, 0);
-                    break;
-                case 'left':
-                    ctx.moveTo(-arrowSize, 0);
-                    ctx.lineTo(0, -arrowSize);
-                    ctx.lineTo(0, arrowSize);
-                    break;
-                case 'right':
-                    ctx.moveTo(arrowSize, 0);
-                    ctx.lineTo(0, -arrowSize);
-                    ctx.lineTo(0, arrowSize);
-                    break;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+            if (block.direction === 'any') {
+                // Dot note: slice in any direction
+                ctx.beginPath();
+                ctx.arc(0, 0, block.size * 0.17, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, block.size * 0.29, 0, Math.PI * 2);
+                ctx.stroke();
+            } else {
+                const arrowAngle = DIRECTION_ANGLES[block.direction] ?? Math.PI / 2;
+                const arrowSize = block.size * 0.3;
+                ctx.save();
+                ctx.rotate(arrowAngle);
+                ctx.beginPath();
+                ctx.moveTo(arrowSize, 0);
+                ctx.lineTo(0, -arrowSize);
+                ctx.lineTo(0, arrowSize);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
             }
-            ctx.closePath();
-            ctx.fill();
         } else if (block.type === 'bomb') {
             ctx.fillStyle = block.isSabotage ? '#7f1d1d' : '#4b5563';
             ctx.beginPath();

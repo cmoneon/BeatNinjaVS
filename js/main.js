@@ -2,6 +2,16 @@ import { AudioController } from './audio.js';
 import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js';
 import { NetworkClient } from './network.js';
 import { TRACKS, getTrackById } from './beatmaps.js';
+import {
+    parseBeatSaverZip,
+    buildPlayableCustomTrack,
+    formatDifficultyLabel,
+    loadCustomMaps,
+    saveCustomMap,
+    deleteCustomMap,
+    hydrateCustomMap,
+    revokeCustomMapUrls
+} from './beatsaber.js';
 
 // ==================== DOM REFERENCES ====================
 const soloView = document.getElementById('soloView');
@@ -55,6 +65,11 @@ const soloSelectMenu = document.getElementById('soloSelectMenu');
 const soloSelectBackBtn = document.getElementById('soloSelectBackBtn');
 const soloSelectSettingsBtn = document.getElementById('soloSelectSettingsBtn');
 const soloTrackList = document.getElementById('soloTrackList');
+const customMapDropzone = document.getElementById('customMapDropzone');
+const customZipInput = document.getElementById('customZipInput');
+const customZipBrowseBtn = document.getElementById('customZipBrowseBtn');
+const findBeatSaverBtn = document.getElementById('findBeatSaverBtn');
+const customImportStatus = document.getElementById('customImportStatus');
 
 const lobbyMenu = document.getElementById('lobbyMenu');
 const lobbyBackBtn = document.getElementById('lobbyBackBtn');
@@ -151,6 +166,8 @@ let myReady = false;
 let currentSoloTrack = null;
 let previewingTrackId = null;
 let soloCountdownTimer = null;
+let customMaps = [];
+let customImportStatusTimer = null;
 let pendingRoomFromUrl = new URLSearchParams(window.location.search).get('room');
 let stateSyncTimer = null;
 let lastFrameTime = performance.now();
@@ -242,12 +259,103 @@ function spawnSabotageProjectile(direction, count = 1) {
     setTimeout(() => orb.remove(), 700);
 }
 
+function escapeHtml(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function difficultyBadgeClass(diff) {
     return {
         Chill: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+        Easy: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+        Normal: 'bg-blue-500/20 text-blue-300 border border-blue-500/30',
         Medium: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
-        Hard: 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+        Hard: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+        Expert: 'bg-rose-500/20 text-rose-300 border border-rose-500/30',
+        'Expert+': 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
     }[diff] || 'bg-gray-700 text-gray-300';
+}
+
+function characteristicBadgeClass(charName) {
+    if (charName === 'OneSaber') {
+        return 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+    }
+    if (charName === 'NoArrows') {
+        return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+    }
+    return 'bg-amber-500/15 text-amber-300 border border-amber-500/30';
+}
+
+function showCustomImportStatus(message, tone = 'info', autoHideMs = 5500) {
+    if (!customImportStatus) return;
+    if (customImportStatusTimer) {
+        clearTimeout(customImportStatusTimer);
+        customImportStatusTimer = null;
+    }
+    customImportStatus.textContent = message;
+    customImportStatus.classList.remove('hidden', 'text-cyan-300', 'text-emerald-300', 'text-rose-300');
+    if (tone === 'success') {
+        customImportStatus.classList.add('text-emerald-300');
+    } else if (tone === 'error') {
+        customImportStatus.classList.add('text-rose-300');
+    } else {
+        customImportStatus.classList.add('text-cyan-300');
+    }
+    if (autoHideMs > 0) {
+        customImportStatusTimer = setTimeout(() => {
+            customImportStatus.classList.add('hidden');
+        }, autoHideMs);
+    }
+}
+
+async function handleBeatSaverZipFiles(fileList) {
+    const files = Array.from(fileList || []).filter(f => f && f.name.toLowerCase().endsWith('.zip'));
+    if (files.length === 0) {
+        showCustomImportStatus('Please select a BeatSaver .zip file.', 'error');
+        return;
+    }
+
+    let importedCount = 0;
+    let lastImported = null;
+    const errors = [];
+
+    for (const file of files) {
+        showCustomImportStatus(`Importing "${file.name}"...`, 'info', 0);
+        try {
+            const record = await parseBeatSaverZip(file);
+            await saveCustomMap(record);
+            const hydrated = hydrateCustomMap(record);
+            customMaps.unshift(hydrated);
+            importedCount += 1;
+            lastImported = hydrated;
+        } catch (err) {
+            errors.push(`${file.name}: ${err?.message || 'Could not parse map'}`);
+        }
+    }
+
+    buildSoloTrackList();
+
+    if (importedCount > 0 && errors.length === 0) {
+        if (importedCount === 1 && lastImported) {
+            const diffCount = lastImported.difficulties.length;
+            const charLabel = lastImported.difficulties[0]?.characteristic || 'Custom';
+            showCustomImportStatus(
+                `Imported "${lastImported.title}" (${diffCount} ${charLabel} ${diffCount === 1 ? 'chart' : 'charts'}) — ready to play!`,
+                'success',
+                6000
+            );
+        } else {
+            showCustomImportStatus(`Imported ${importedCount} BeatSaver custom maps!`, 'success', 6000);
+        }
+    } else if (importedCount > 0 && errors.length > 0) {
+        showCustomImportStatus(`Imported ${importedCount} map(s), failed ${errors.length}: ${errors[0]}`, 'error', 7000);
+    } else {
+        showCustomImportStatus(errors[0] || 'Failed to import BeatSaver .zip.', 'error', 7000);
+    }
 }
 
 // ==================== SCREEN MANAGEMENT ====================
@@ -321,8 +429,168 @@ function showLobbyError(msg) {
 }
 
 // ==================== SOLO TRACK SELECT ====================
+function appendTrackSectionHeader(titleText, subtitleText = '') {
+    const header = document.createElement('div');
+    header.className = 'col-span-full flex items-center justify-between pt-1 pb-0.5 px-0.5';
+    header.innerHTML = `
+        <span class="text-[11px] font-extrabold uppercase tracking-wider text-gray-400">${escapeHtml(titleText)}</span>
+        ${subtitleText ? `<span class="text-[11px] text-gray-500">${escapeHtml(subtitleText)}</span>` : ''}
+    `;
+    soloTrackList.appendChild(header);
+}
+
+function renderCustomMapCard(customMap) {
+    const playable = buildPlayableCustomTrack(customMap);
+    const activeDiff = customMap.difficulties.find(d => d.key === customMap.selectedDifficultyKey) || customMap.difficulties[0];
+    const best = getTrackHighScore(playable.id);
+    const isPreviewing = previewingTrackId === customMap.id;
+
+    const card = document.createElement('div');
+    card.setAttribute('role', 'button');
+    card.setAttribute('tabindex', '0');
+    card.className = `cursor-pointer text-left p-4 rounded-2xl bg-slate-900/85 hover:bg-slate-800/95 border-2 transition-all group ${
+        isPreviewing ? 'border-cyan-400/80 shadow-[0_0_20px_rgba(34,211,238,0.22)]' : 'border-cyan-500/20 hover:border-cyan-400/60'
+    }`;
+    card.style.setProperty('--accent', playable.accent);
+
+    const coverHtml = customMap.coverUrl
+        ? `<img src="${customMap.coverUrl}" alt="" class="w-11 h-11 rounded-xl object-cover border border-white/10 shrink-0">`
+        : `<div class="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-400/25 flex items-center justify-center text-cyan-300 font-black text-lg shrink-0">♪</div>`;
+
+    const charLabel = activeDiff.characteristic === 'Standard'
+        ? 'Standard · 2-Saber'
+        : activeDiff.characteristic;
+
+    const diffPillsHtml = customMap.difficulties.map(d => {
+        const isSelected = d.key === activeDiff.key;
+        const shortLabel = formatDifficultyLabel(d.difficulty);
+        const charPrefix = customMap.difficulties.some(other => other.characteristic !== d.characteristic)
+            ? `${d.characteristic === 'OneSaber' ? '1S ' : ''}`
+            : '';
+        return `
+            <button type="button" data-diff-key="${escapeHtml(d.key)}" class="custom-diff-pill px-2 py-0.5 rounded-full text-[10px] font-bold transition ${
+                isSelected
+                    ? `${difficultyBadgeClass(shortLabel)} ring-1 ring-white/40`
+                    : 'bg-slate-800/90 hover:bg-slate-700 text-gray-400 border border-white/10'
+            }" title="${escapeHtml(d.customLabel || `${d.characteristic} ${shortLabel}`)}">
+                ${escapeHtml(charPrefix + shortLabel)}
+            </button>
+        `;
+    }).join('');
+
+    card.innerHTML = `
+        <div class="flex items-start gap-3 mb-2">
+            ${coverHtml}
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center justify-between gap-1.5">
+                    <span class="font-black text-sm sm:text-base text-white truncate" title="${escapeHtml(customMap.title)}">${escapeHtml(customMap.title)}</span>
+                    <button type="button" class="delete-custom-btn p-1 rounded-lg text-gray-500 hover:text-rose-400 hover:bg-rose-500/10 transition shrink-0" title="Remove custom map">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-[11px] text-gray-400 truncate">${escapeHtml(customMap.artist)}${customMap.mapper ? ` · ${escapeHtml(customMap.mapper)}` : ''}</p>
+                <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                    <span class="text-[10px] px-1.5 py-0.5 rounded font-bold ${characteristicBadgeClass(activeDiff.characteristic)}">${escapeHtml(charLabel)}</span>
+                    <span class="text-[11px] font-bold ${best > 0 ? 'text-yellow-400' : 'text-gray-500'} ml-auto">
+                        🏆 ${best > 0 ? best.toLocaleString() : '—'}
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-1.5 flex-wrap mb-2.5">
+            ${diffPillsHtml}
+        </div>
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-[11px] text-gray-500 font-mono">
+                <span>🎵 ${customMap.bpm}</span>
+                <span>⬆⬇ ${playable.noteCount}</span>
+                <span>❤️ ${playable.heartCount}</span>
+                <span>💣 ${playable.bombCount}</span>
+            </div>
+            <button type="button" class="preview-track-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
+                isPreviewing
+                    ? 'bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.45)]'
+                    : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10'
+            }">
+                ${isPreviewing ? '⏹ Stop' : '▶ Preview'}
+            </button>
+        </div>
+        <div class="mt-2.5 h-0.5 rounded-full" style="background:${playable.accent}; opacity:${isPreviewing ? 0.95 : 0.55}"></div>
+    `;
+
+    card.querySelectorAll('.custom-diff-pill').forEach(pill => {
+        pill.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const newKey = pill.getAttribute('data-diff-key');
+            if (!newKey || newKey === customMap.selectedDifficultyKey) return;
+            customMap.selectedDifficultyKey = newKey;
+            saveCustomMap(customMap);
+            buildSoloTrackList();
+        });
+    });
+
+    const deleteBtn = card.querySelector('.delete-custom-btn');
+    deleteBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (previewingTrackId === customMap.id) {
+            previewingTrackId = null;
+            audio.stopPreview(true);
+        }
+        customMaps = customMaps.filter(m => m.id !== customMap.id);
+        revokeCustomMapUrls(customMap);
+        await deleteCustomMap(customMap.id);
+        buildSoloTrackList();
+        showCustomImportStatus(`Removed "${customMap.title}".`, 'info', 3000);
+    });
+
+    const previewBtn = card.querySelector('.preview-track-btn');
+    previewBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.ensureContext();
+        if (previewingTrackId === customMap.id) {
+            previewingTrackId = null;
+            audio.stopPreview(true);
+        } else {
+            previewingTrackId = customMap.id;
+            audio.playPreview(playable.src, playable.previewStartTime ?? 22);
+        }
+        buildSoloTrackList();
+    });
+
+    const launchCustom = () => {
+        previewingTrackId = null;
+        audio.ensureContext();
+        audio.stopMenuMusic();
+        const trackToPlay = buildPlayableCustomTrack(customMap);
+        currentSoloTrack = trackToPlay;
+        startSolo(trackToPlay);
+    };
+
+    card.addEventListener('click', launchCustom);
+    card.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            launchCustom();
+        }
+    });
+
+    soloTrackList.appendChild(card);
+}
+
 function buildSoloTrackList() {
     soloTrackList.innerHTML = '';
+
+    if (customMaps.length > 0) {
+        appendTrackSectionHeader(
+            `Custom Beat Saber Maps (${customMaps.length})`,
+            'Saved locally · Solo only'
+        );
+        customMaps.forEach(renderCustomMapCard);
+        appendTrackSectionHeader('Built-in Tracks');
+    }
+
     TRACKS.forEach(track => {
         const best = getTrackHighScore(track.id);
         const isPreviewing = previewingTrackId === track.id;
@@ -524,7 +792,11 @@ function startSolo(track) {
     soloBoard.floatingTexts = [];
     soloBoard.draw();
 
-    if (soloTrackBadge) soloTrackBadge.textContent = `${track.title} — ${track.artist}`;
+    if (soloTrackBadge) {
+        soloTrackBadge.textContent = track.isCustom
+            ? `${track.title} (${track.difficulty}) — ${track.artist}`
+            : `${track.title} — ${track.artist}`;
+    }
     if (soloSpeedBadge) soloSpeedBadge.textContent = '1.0x Speed';
     soloScoreEl.textContent = '0';
     updateLifeSegments(soloLifeBar, 4, 'bg-blue-500');
@@ -1136,6 +1408,51 @@ soloSelectSettingsBtn.addEventListener('click', () => {
     openSoloSelectSettings();
 });
 
+if (customMapDropzone && customZipInput) {
+    const openZipPicker = (e) => {
+        if (e) e.stopPropagation();
+        customZipInput.value = '';
+        customZipInput.click();
+    };
+
+    customMapDropzone.addEventListener('click', openZipPicker);
+    if (customZipBrowseBtn) {
+        customZipBrowseBtn.addEventListener('click', openZipPicker);
+    }
+    if (findBeatSaverBtn) {
+        findBeatSaverBtn.addEventListener('click', (e) => e.stopPropagation());
+    }
+
+    customZipInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+            handleBeatSaverZipFiles(e.target.files);
+        }
+    });
+
+    const setDragActive = (active) => {
+        customMapDropzone.classList.toggle('border-cyan-300', active);
+        customMapDropzone.classList.toggle('bg-cyan-950/40', active);
+        customMapDropzone.classList.toggle('scale-[1.01]', active);
+    };
+
+    customMapDropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        setDragActive(true);
+    });
+    customMapDropzone.addEventListener('dragleave', (e) => {
+        if (!customMapDropzone.contains(e.relatedTarget)) {
+            setDragActive(false);
+        }
+    });
+    customMapDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        setDragActive(false);
+        if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+            handleBeatSaverZipFiles(e.dataTransfer.files);
+        }
+    });
+}
+
 versusModeBtn.addEventListener('click', () => {
     audio.ensureContext();
     if (!net.connected) net.connect();
@@ -1466,4 +1783,10 @@ initMenuVisualizer();
 updateLobbyModeButtons();
 showScreen('start');
 net.connect();
+loadCustomMaps().then(maps => {
+    customMaps = maps;
+    if (!soloSelectMenu.classList.contains('hidden')) {
+        buildSoloTrackList();
+    }
+});
 requestAnimationFrame(gameLoop);
