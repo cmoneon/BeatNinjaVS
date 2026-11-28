@@ -1,14 +1,9 @@
-// BeatNinja VS — Remote Server Configuration
+// BeatNinja VS — Multiplayer Server URL
 //
-// When hosting the `site/` folder on GitHub Pages (https://yourname.github.io/your-repo/),
-// set this to your PC server's public secure WebSocket URL (wss://...).
-//
-// Example using a permanent Cloudflare Tunnel or domain:
+// Put your PC server's public URL here (https://... or wss://...) before pushing to GitHub Pages.
+// Examples:
 //   window.BEATNINJA_SERVER_URL = 'wss://beatninja.yourdomain.com';
+//   window.BEATNINJA_SERVER_URL = 'https://your-tunnel.trycloudflare.com';
 //
-// Example using a temporary Cloudflare Quick Tunnel:
-//   window.BEATNINJA_SERVER_URL = 'wss://random-words.trycloudflare.com';
-//
-// Leave empty ('') to auto-connect to localhost when testing locally, or to paste
-// a temporary tunnel URL directly inside the Online Versus lobby (or via ?server=...).
+// Leave empty ('') when testing locally at http://localhost:3000.
 window.BEATNINJA_SERVER_URL = '';
