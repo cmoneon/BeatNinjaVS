@@ -6,4 +6,4 @@
 //   window.BEATNINJA_SERVER_URL = 'https://your-tunnel.trycloudflare.com';
 //
 // Leave empty ('') when testing locally at http://localhost:3000.
-window.BEATNINJA_SERVER_URL = '';
+window.BEATNINJA_SERVER_URL = 'wss://api.cmoneon.cc';
