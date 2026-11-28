@@ -59,8 +59,11 @@ const soloTrackList = document.getElementById('soloTrackList');
 const lobbyMenu = document.getElementById('lobbyMenu');
 const lobbyBackBtn = document.getElementById('lobbyBackBtn');
 const lobbyOnlineBadge = document.getElementById('lobbyOnlineBadge');
+const modeQuickPlayBtn = document.getElementById('modeQuickPlayBtn');
+const modeInfiniteBtn = document.getElementById('modeInfiniteBtn');
 const quickMatchIdle = document.getElementById('quickMatchIdle');
 const quickMatchSearching = document.getElementById('quickMatchSearching');
+const quickMatchSearchingLabel = document.getElementById('quickMatchSearchingLabel');
 const quickMatchBtn = document.getElementById('quickMatchBtn');
 const cancelMatchBtn = document.getElementById('cancelMatchBtn');
 const createRoomBtn = document.getElementById('createRoomBtn');
@@ -73,6 +76,9 @@ const leaveRoomBtn = document.getElementById('leaveRoomBtn');
 const roomCodeDisplay = document.getElementById('roomCodeDisplay');
 const copyInviteBtn = document.getElementById('copyInviteBtn');
 const copyFeedback = document.getElementById('copyFeedback');
+const roomModeQuickBtn = document.getElementById('roomModeQuickBtn');
+const roomModeInfiniteBtn = document.getElementById('roomModeInfiniteBtn');
+const roomModeHint = document.getElementById('roomModeHint');
 const slot1Name = document.getElementById('slot1Name');
 const slot1Status = document.getElementById('slot1Status');
 const slot2Name = document.getElementById('slot2Name');
@@ -139,6 +145,8 @@ try {
     trackHighScores = {};
 }
 let currentRoom = null;
+let selectedVersusMode = 'quick'; // 'quick' (1 song, most points/KO) | 'infinite' (speed-boost loops)
+let activeVersusMode = 'quick';
 let myReady = false;
 let currentSoloTrack = null;
 let previewingTrackId = null;
@@ -439,8 +447,10 @@ const localBoard = new BeatNinjaBoard(localVersusCanvas, {
             updateMultiplierElement(localMultiplierEl, h.multiplier);
             localSabotageBar.style.width = `${Math.min(100, Math.round(h.sabotageCharge))}%`;
             localBombsSentEl.textContent = h.bombsSent;
-            if (versusSpeedBadge && h.speedMultiplier > 1) {
-                versusSpeedBadge.textContent = `🔥 ${h.speedMultiplier.toFixed(2).replace(/\.?0+$/, '')}x`;
+            if (versusSpeedBadge && activeVersusMode === 'infinite') {
+                versusSpeedBadge.textContent = h.speedMultiplier > 1
+                    ? `🔥 ${h.speedMultiplier.toFixed(2).replace(/\.?0+$/, '')}x`
+                    : '∞ 1.0x';
             }
             updateScoreLead();
         },
@@ -457,6 +467,11 @@ const localBoard = new BeatNinjaBoard(localVersusCanvas, {
         onSendSabotage(count) {
             spawnSabotageProjectile('right', count);
             net.send({ type: 'send_sabotage', count });
+        },
+        onSongComplete(stats) {
+            stopStateSync();
+            audio.pauseMusic();
+            net.send({ type: 'song_finished', stats });
         },
         onGameOver(stats) {
             stopStateSync();
@@ -693,10 +708,55 @@ function showVoteResult(track) {
     `;
 }
 
+function formatClock(seconds) {
+    const s = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function updateLobbyModeButtons() {
+    if (!modeQuickPlayBtn || !modeInfiniteBtn) return;
+    const isQuick = selectedVersusMode === 'quick';
+
+    modeQuickPlayBtn.className = isQuick
+        ? 'text-left p-3.5 rounded-xl border-2 border-blue-400 bg-blue-500/15 shadow-[0_0_16px_rgba(59,130,246,0.22)] transition-all'
+        : 'text-left p-3.5 rounded-xl border-2 border-white/10 bg-slate-900/70 hover:border-blue-400/50 transition-all';
+
+    modeInfiniteBtn.className = !isQuick
+        ? 'text-left p-3.5 rounded-xl border-2 border-red-400 bg-red-500/15 shadow-[0_0_16px_rgba(239,68,68,0.22)] transition-all'
+        : 'text-left p-3.5 rounded-xl border-2 border-white/10 bg-slate-900/70 hover:border-red-400/50 transition-all';
+}
+
 function renderRoomStaging(room) {
     currentRoom = room;
     roomCodeDisplay.textContent = room.code;
     copyFeedback.textContent = '';
+
+    const mode = room.gameMode === 'infinite' ? 'infinite' : 'quick';
+    const me = room.players.find(p => p.id === net.playerId);
+    const isHost = Boolean(me?.isHost);
+
+    if (roomModeQuickBtn && roomModeInfiniteBtn) {
+        roomModeQuickBtn.disabled = !isHost;
+        roomModeInfiniteBtn.disabled = !isHost;
+        roomModeQuickBtn.className = `px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+            mode === 'quick'
+                ? 'bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.4)]'
+                : 'text-gray-400 ' + (isHost ? 'hover:text-white cursor-pointer' : 'opacity-50 cursor-default')
+        }`;
+        roomModeInfiniteBtn.className = `px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+            mode === 'infinite'
+                ? 'bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.4)]'
+                : 'text-gray-400 ' + (isHost ? 'hover:text-white cursor-pointer' : 'opacity-50 cursor-default')
+        }`;
+    }
+    if (roomModeHint) {
+        const desc = mode === 'quick'
+            ? '1 song · Most points or knockout wins'
+            : 'Loops faster each round · Last ninja standing';
+        roomModeHint.textContent = isHost ? `${desc} (Host)` : desc;
+    }
 
     const p1 = room.players[0];
     const p2 = room.players[1];
@@ -723,7 +783,6 @@ function renderRoomStaging(room) {
         slot2Status.className = 'inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-800 text-gray-500';
     }
 
-    const me = room.players.find(p => p.id === net.playerId);
     myReady = Boolean(me?.ready);
 
     if (room.players.length < 2) {
@@ -740,13 +799,21 @@ function renderRoomStaging(room) {
 
 function prepareVersusArena(room, track = null) {
     currentRoom = room;
+    activeVersusMode = room.gameMode === 'infinite' ? 'infinite' : 'quick';
     const me = room.players.find(p => p.id === net.playerId) || { name: getPlayerName() };
     const opp = room.players.find(p => p.id !== net.playerId) || { name: 'Opponent' };
 
     localPlayerNameHud.textContent = me.name;
     remotePlayerNameHud.textContent = opp.name;
-    versusRoomBadge.textContent = room.isQuickMatch ? 'QUICK MATCH' : `ROOM ${room.code}`;
-    versusSpeedBadge.textContent = '1.0x';
+    const modeTag = activeVersusMode === 'quick' ? 'VERSUS' : 'VERSUS INFINITE';
+    versusRoomBadge.textContent = room.isQuickMatch ? modeTag : `${modeTag} · ROOM ${room.code}`;
+    if (activeVersusMode === 'quick') {
+        versusSpeedBadge.className = 'px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono text-[11px] font-bold shrink-0';
+        versusSpeedBadge.textContent = track ? `⏱ ${formatClock(track.duration)}` : '⚡ 1 SONG';
+    } else {
+        versusSpeedBadge.className = 'px-2 py-0.5 rounded bg-red-500/20 text-red-300 font-mono text-[11px] font-bold shrink-0';
+        versusSpeedBadge.textContent = '∞ 1.0x';
+    }
     if (track) {
         versusTrackBadge.textContent = `${track.title} — ${track.artist}`;
     } else {
@@ -765,7 +832,7 @@ function prepareVersusArena(room, track = null) {
     localBombsSentEl.textContent = '0';
     remoteBombsSentEl.textContent = '0';
     scoreLeadBadge.textContent = 'TIED';
-    scoreLeadBadge.classList.remove('text-cyan-300', 'text-rose-300');
+    scoreLeadBadge.classList.remove('text-blue-300', 'text-red-300');
     scoreLeadBadge.classList.add('text-gray-300');
 
     showScreen('versus');
@@ -786,6 +853,7 @@ function startVersusMatch(trackId, seed, room) {
     audio.ensureContext();
     audio.countdownTick(true);
 
+    localBoard.loopOnEnd = (activeVersusMode === 'infinite');
     localBoard.reset(track);
     remoteBoard.reset(track);
     remoteBoard.state = 'playing';
@@ -836,7 +904,12 @@ net.on('latency', (ms) => {
     versusPing.textContent = `${ms}ms`;
 });
 
-net.on('queue_joined', () => {
+net.on('queue_joined', ({ gameMode }) => {
+    if (quickMatchSearchingLabel) {
+        quickMatchSearchingLabel.textContent = gameMode === 'infinite'
+            ? 'Searching for Versus Infinite opponent...'
+            : 'Searching for Versus opponent...';
+    }
     quickMatchIdle.classList.add('hidden');
     quickMatchSearching.classList.remove('hidden');
 });
@@ -969,8 +1042,13 @@ net.on('match_end', ({ winnerId, reason, results }) => {
     pauseMenu.classList.add('hidden');
     pauseMenu.classList.remove('flex');
 
-    const iWon = winnerId === net.playerId;
-    if (iWon) {
+    const isTie = reason === 'tie' || !winnerId;
+    const iWon = !isTie && winnerId === net.playerId;
+    if (isTie) {
+        audio.victory();
+        versusResultTitle.textContent = 'DRAW!';
+        versusResultTitle.className = 'text-5xl sm:text-6xl font-black mb-1 text-amber-400';
+    } else if (iWon) {
         audio.victory();
         versusResultTitle.textContent = 'VICTORY!';
         versusResultTitle.className = 'text-5xl sm:text-6xl font-black mb-1 text-blue-400';
@@ -981,6 +1059,8 @@ net.on('match_end', ({ winnerId, reason, results }) => {
     }
 
     const reasonText = {
+        score: iWon ? 'You finished with the higher score!' : 'Opponent finished with the higher score!',
+        tie: 'Song complete — you tied on points!',
         knockout: iWon ? 'Opponent ran out of lives!' : 'You ran out of lives!',
         forfeit: iWon ? 'Opponent forfeited.' : 'You forfeited.',
         opponent_disconnected: 'Opponent disconnected — you win!',
@@ -1064,12 +1144,47 @@ lobbyBackBtn.addEventListener('click', () => {
     showScreen('start');
 });
 
+if (modeQuickPlayBtn) {
+    modeQuickPlayBtn.addEventListener('click', () => {
+        if (selectedVersusMode === 'quick') return;
+        selectedVersusMode = 'quick';
+        updateLobbyModeButtons();
+        // If currently searching in Infinite queue, switch queue cleanly
+        if (!quickMatchSearching.classList.contains('hidden')) {
+            net.send({ type: 'quick_match', name: getPlayerName(), gameMode: selectedVersusMode });
+        }
+    });
+}
+
+if (modeInfiniteBtn) {
+    modeInfiniteBtn.addEventListener('click', () => {
+        if (selectedVersusMode === 'infinite') return;
+        selectedVersusMode = 'infinite';
+        updateLobbyModeButtons();
+        if (!quickMatchSearching.classList.contains('hidden')) {
+            net.send({ type: 'quick_match', name: getPlayerName(), gameMode: selectedVersusMode });
+        }
+    });
+}
+
+if (roomModeQuickBtn) {
+    roomModeQuickBtn.addEventListener('click', () => {
+        net.send({ type: 'set_room_mode', gameMode: 'quick' });
+    });
+}
+
+if (roomModeInfiniteBtn) {
+    roomModeInfiniteBtn.addEventListener('click', () => {
+        net.send({ type: 'set_room_mode', gameMode: 'infinite' });
+    });
+}
+
 quickMatchBtn.addEventListener('click', () => {
     if (!net.connected) {
         showLobbyError('Not connected to the server.');
         return;
     }
-    net.send({ type: 'quick_match', name: getPlayerName() });
+    net.send({ type: 'quick_match', name: getPlayerName(), gameMode: selectedVersusMode });
 });
 
 cancelMatchBtn.addEventListener('click', () => {
@@ -1078,7 +1193,7 @@ cancelMatchBtn.addEventListener('click', () => {
 
 createRoomBtn.addEventListener('click', () => {
     if (!net.connected) { showLobbyError('Not connected to the server.'); return; }
-    net.send({ type: 'create_room', name: getPlayerName() });
+    net.send({ type: 'create_room', name: getPlayerName(), gameMode: selectedVersusMode });
 });
 
 joinRoomBtn.addEventListener('click', () => {
@@ -1328,6 +1443,13 @@ function gameLoop(now) {
         localBoard.draw();
         remoteBoard.update(dtSec);
         remoteBoard.draw();
+        if (activeVersusMode === 'quick' && localBoard.state === 'playing' && localBoard.track && versusSpeedBadge) {
+            const rem = Math.max(0, localBoard.track.duration - localBoard.songTime);
+            const label = `⏱ ${formatClock(rem)}`;
+            if (versusSpeedBadge.textContent !== label) {
+                versusSpeedBadge.textContent = label;
+            }
+        }
     }
 
     requestAnimationFrame(gameLoop);
@@ -1335,6 +1457,7 @@ function gameLoop(now) {
 
 // ==================== INIT ====================
 initMenuVisualizer();
+updateLobbyModeButtons();
 showScreen('start');
 net.connect();
 requestAnimationFrame(gameLoop);

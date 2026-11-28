@@ -131,6 +131,7 @@ export class BeatNinjaBoard {
         this.nextNoteIdx = 0;
         this.loopCount = 0;
         this.speedMultiplier = 1.0;
+        this.loopOnEnd = options.loopOnEnd !== false;
 
         // Sabotage (versus)
         this.sabotageCharge = 0;
@@ -247,6 +248,31 @@ export class BeatNinjaBoard {
 
     handleSongEnded() {
         if (this.state !== 'playing' || this.mode === 'mirror' || !this.track) return;
+
+        if (!this.loopOnEnd) {
+            this.state = 'finished';
+            this.isSwiping = false;
+            this.swipeTrail = [];
+            this.floatingTexts.push(
+                new FloatingText(
+                    this.worldWidth / 2,
+                    this.worldHeight * 0.34,
+                    '🏁 SONG COMPLETE!',
+                    '#60a5fa',
+                    26
+                )
+            );
+            this.emitHud();
+            if (this.callbacks.onSongComplete) {
+                this.callbacks.onSongComplete({
+                    score: this.score,
+                    maxCombo: this.maxCombo,
+                    bombsSent: this.bombsSent
+                });
+            }
+            return;
+        }
+
         this.loopCount += 1;
         this.speedMultiplier = Math.min(2.0, Number((1 + this.loopCount * 0.15).toFixed(2)));
         this.songTime = 0;
