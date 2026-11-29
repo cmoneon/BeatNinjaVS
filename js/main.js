@@ -1,7 +1,7 @@
-import { AudioController } from './audio.js?v=5';
-import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=5';
-import { NetworkClient } from './network.js?v=5';
-import { TRACKS, getTrackById } from './beatmaps.js?v=5';
+import { AudioController } from './audio.js?v=6';
+import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=6';
+import { NetworkClient } from './network.js?v=6';
+import { TRACKS, getTrackById } from './beatmaps.js?v=6';
 import {
     DEFAULT_CUSTOM_MAP_OPTIONS,
     normalizeCustomMapOptions,
@@ -13,7 +13,7 @@ import {
     deleteCustomMap,
     hydrateCustomMap,
     revokeCustomMapUrls
-} from './beatsaber.js?v=5';
+} from './beatsaber.js?v=6';
 
 // ==================== DOM REFERENCES ====================
 const soloView = document.getElementById('soloView');
@@ -58,7 +58,10 @@ const startMenu = document.getElementById('startMenu');
 const startMenuCard = document.getElementById('startMenuCard');
 const menuTitle = document.getElementById('menuTitle');
 const menuVizBars = document.getElementById('menuVizBars');
-const connectionPill = document.getElementById('connectionPill');
+const patchNotesWidget = document.getElementById('patchNotesWidget');
+const patchNotesBtn = document.getElementById('patchNotesBtn');
+const patchNotesPopup = document.getElementById('patchNotesPopup');
+const patchNotesCloseBtn = document.getElementById('patchNotesCloseBtn');
 const playerNameInput = document.getElementById('playerNameInput');
 const soloModeBtn = document.getElementById('soloModeBtn');
 const versusModeBtn = document.getElementById('versusModeBtn');
@@ -236,12 +239,11 @@ function renderCustomMapOptionsModal() {
         customMapOptionsSubtitle.textContent = `${customMap.artist} · ${diffLabel}`;
     }
     if (customMapOptionsStats) {
-        customMapOptionsStats.innerHTML = `
-            <span>🎵 ${customMap.bpm} BPM</span>
-            <span class="text-cyan-300 font-bold">⬆⬇ ${playable.noteCount}</span>
-            <span>❤️ ${playable.heartCount}</span>
-            <span>💣 ${playable.bombCount}</span>
-        `;
+        const notesLabel = playable.noteCount === 1 ? 'Note' : 'Notes';
+        const oneUpsLabel = playable.heartCount === 1 ? '1-Up' : '1-Ups';
+        const bombsLabel = playable.bombCount === 1 ? 'Bomb' : 'Bombs';
+        customMapOptionsStats.textContent =
+            `${customMap.bpm} BPM - ${playable.noteCount} ${notesLabel} - ${playable.heartCount} ${oneUpsLabel} - ${playable.bombCount} ${bombsLabel}`;
     }
     if (customNoteDensitySlider) {
         customNoteDensitySlider.value = String(opts.noteDensity);
@@ -396,7 +398,7 @@ function difficultyBadgeClass(diff) {
 
 function characteristicBadgeClass(charName) {
     if (charName === 'OneSaber') {
-        return 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30';
+        return 'bg-blue-500/20 text-blue-300 border border-blue-500/30';
     }
     if (charName === 'NoArrows') {
         return 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
@@ -411,13 +413,13 @@ function showCustomImportStatus(message, tone = 'info', autoHideMs = 5500) {
         customImportStatusTimer = null;
     }
     customImportStatus.textContent = message;
-    customImportStatus.classList.remove('hidden', 'text-cyan-300', 'text-emerald-300', 'text-rose-300');
+    customImportStatus.classList.remove('hidden', 'text-blue-300', 'text-emerald-300', 'text-rose-300');
     if (tone === 'success') {
         customImportStatus.classList.add('text-emerald-300');
     } else if (tone === 'error') {
         customImportStatus.classList.add('text-rose-300');
     } else {
-        customImportStatus.classList.add('text-cyan-300');
+        customImportStatus.classList.add('text-blue-300');
     }
     if (autoHideMs > 0) {
         customImportStatusTimer = setTimeout(() => {
@@ -498,6 +500,15 @@ function showScreen(screen) {
         customMapOptionsModal.classList.add('hidden');
     }
     editingCustomMapId = null;
+    if (patchNotesPopup) {
+        patchNotesPopup.classList.add('hidden');
+    }
+    if (patchNotesBtn) {
+        patchNotesBtn.setAttribute('aria-expanded', 'false');
+    }
+    if (patchNotesWidget) {
+        patchNotesWidget.classList.toggle('hidden', screen === 'solo' || screen === 'versus');
+    }
     countdownOverlay.classList.add('hidden');
 
     if (screen === 'start') {
@@ -568,14 +579,14 @@ function renderCustomMapCard(customMap) {
     const card = document.createElement('div');
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
-    card.className = `cursor-pointer text-left p-4 rounded-2xl bg-slate-900/85 hover:bg-slate-800/95 border-2 transition-all group ${
-        isPreviewing ? 'border-cyan-400/80 shadow-[0_0_20px_rgba(34,211,238,0.22)]' : 'border-cyan-500/20 hover:border-cyan-400/60'
+    card.className = `cursor-pointer text-left p-4 rounded-2xl bg-slate-900/80 hover:bg-slate-800 border-2 transition-all group ${
+        isPreviewing ? 'border-blue-400 shadow-[0_0_20px_rgba(59,130,246,0.25)]' : 'border-blue-500/30 hover:border-blue-400'
     }`;
     card.style.setProperty('--accent', playable.accent);
 
     const coverHtml = customMap.coverUrl
         ? `<img src="${customMap.coverUrl}" alt="" class="w-11 h-11 rounded-xl object-cover border border-white/10 shrink-0">`
-        : `<div class="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-400/25 flex items-center justify-center text-cyan-300 font-black text-lg shrink-0">♪</div>`;
+        : `<div class="w-11 h-11 rounded-xl bg-blue-500/15 border border-blue-400/25 flex items-center justify-center text-blue-400 font-black text-lg shrink-0">♪</div>`;
 
     const charLabel = activeDiff.characteristic === 'Standard'
         ? 'Standard · 2-Saber'
@@ -623,17 +634,15 @@ function renderCustomMapCard(customMap) {
             ${diffPillsHtml}
         </div>
         <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-[11px] text-gray-500 font-mono">
-                <span>🎵 ${customMap.bpm}</span>
-                <span>⬆⬇ ${playable.noteCount}</span>
-                <span>❤️ ${playable.heartCount}</span>
-                <span>💣 ${playable.bombCount}</span>
+            <div class="text-[11px] text-gray-400 font-mono leading-snug min-w-0">
+                <div class="truncate">${customMap.bpm} BPM - ${playable.noteCount} ${playable.noteCount === 1 ? 'Note' : 'Notes'}</div>
+                <div class="truncate">${playable.heartCount} ${playable.heartCount === 1 ? '1-Up' : '1-Ups'} - ${playable.bombCount} ${playable.bombCount === 1 ? 'Bomb' : 'Bombs'}</div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" class="custom-options-btn p-1.5 rounded-lg transition shrink-0 ${
                     customized
-                        ? 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-400/40'
-                        : 'bg-slate-800 hover:bg-slate-700 text-gray-300 hover:text-cyan-300 border border-white/10'
+                        ? 'bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 border border-blue-400/40'
+                        : 'bg-slate-800 hover:bg-slate-700 text-gray-300 hover:text-blue-300 border border-white/10'
                 }" title="Map Options (${mapOpts.noteDensity}% notes · ${formatDiagonalLabel(mapOpts.diagonalAnyPct)})">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -646,7 +655,7 @@ function renderCustomMapCard(customMap) {
                 <button type="button" class="preview-track-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
                     isPreviewing
                         ? 'bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.45)]'
-                        : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10'
+                        : 'bg-slate-800 hover:bg-slate-700 text-blue-300 border border-white/10'
                 }">
                     ${isPreviewing ? '⏹ Stop' : '▶ Preview'}
                 </button>
@@ -743,7 +752,7 @@ function buildSoloTrackList() {
         card.setAttribute('role', 'button');
         card.setAttribute('tabindex', '0');
         card.className = `cursor-pointer text-left p-4 rounded-2xl bg-slate-900/80 hover:bg-slate-800 border-2 transition-all group ${
-            isPreviewing ? 'border-blue-400/75 shadow-[0_0_20px_rgba(59,130,246,0.22)]' : 'border-transparent hover:border-blue-500/50'
+            isPreviewing ? 'border-blue-400 shadow-[0_0_20px_rgba(59,130,246,0.25)]' : 'border-blue-500/30 hover:border-blue-400'
         }`;
         card.style.setProperty('--accent', track.accent);
         card.innerHTML = `
@@ -1091,7 +1100,6 @@ function renderVoteScreen(candidates, myVote, bothVoted) {
                 <span>${track.bpm} BPM</span>
                 <span>${track.noteCount ?? '--'} notes</span>
             </div>
-            <div class="absolute top-3 right-3 text-lg">${isVoted ? '✅' : ''}</div>
         `;
         btn.addEventListener('click', () => {
             if (myVote) return;
@@ -1290,12 +1298,8 @@ function startVersusMatch(trackId, seed, room) {
 }
 
 // ==================== NETWORK EVENTS ====================
-net.on('connection_change', ({ connected, offline, noServer, mixedContent }) => {
-    connectionPill.classList.remove('text-gray-300', 'text-gray-400', 'text-emerald-400', 'text-rose-400');
-
+net.on('connection_change', ({ connected }) => {
     if (connected) {
-        connectionPill.textContent = 'Connected';
-        connectionPill.classList.add('text-emerald-400');
         versusModeBtn.disabled = false;
         net.send({ type: 'set_name', name: getPlayerName() });
 
@@ -1307,15 +1311,6 @@ net.on('connection_change', ({ connected, offline, noServer, mixedContent }) => 
                 net.send({ type: 'join_room', code, name: getPlayerName() });
             }
         }
-    } else if (mixedContent) {
-        connectionPill.textContent = 'Use wss:// URL';
-        connectionPill.classList.add('text-rose-400');
-    } else if (noServer || offline) {
-        connectionPill.textContent = 'Offline (Solo Ready)';
-        connectionPill.classList.add('text-gray-400');
-    } else {
-        connectionPill.textContent = 'Reconnecting...';
-        connectionPill.classList.add('text-rose-400');
     }
 });
 
@@ -1575,8 +1570,8 @@ if (customMapDropzone && customZipInput) {
     });
 
     const setDragActive = (active) => {
-        customMapDropzone.classList.toggle('border-cyan-300', active);
-        customMapDropzone.classList.toggle('bg-cyan-950/40', active);
+        customMapDropzone.classList.toggle('border-blue-400', active);
+        customMapDropzone.classList.toggle('bg-blue-950/40', active);
         customMapDropzone.classList.toggle('scale-[1.01]', active);
     };
 
@@ -1665,10 +1660,40 @@ if (customMapOptionsModal) {
     });
 }
 window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && customMapOptionsModal && !customMapOptionsModal.classList.contains('hidden')) {
-        closeCustomMapOptionsModal();
+    if (e.key === 'Escape') {
+        if (customMapOptionsModal && !customMapOptionsModal.classList.contains('hidden')) {
+            closeCustomMapOptionsModal();
+        }
+        if (patchNotesPopup && !patchNotesPopup.classList.contains('hidden')) {
+            patchNotesPopup.classList.add('hidden');
+            if (patchNotesBtn) patchNotesBtn.setAttribute('aria-expanded', 'false');
+        }
     }
 });
+
+if (patchNotesBtn && patchNotesPopup) {
+    const closePatchNotes = () => {
+        patchNotesPopup.classList.add('hidden');
+        patchNotesBtn.setAttribute('aria-expanded', 'false');
+    };
+
+    patchNotesBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const isHidden = patchNotesPopup.classList.contains('hidden');
+        patchNotesPopup.classList.toggle('hidden', !isHidden);
+        patchNotesBtn.setAttribute('aria-expanded', String(isHidden));
+    });
+
+    if (patchNotesCloseBtn) {
+        patchNotesCloseBtn.addEventListener('click', closePatchNotes);
+    }
+
+    document.addEventListener('click', (e) => {
+        if (!patchNotesPopup.classList.contains('hidden') && patchNotesWidget && !patchNotesWidget.contains(e.target)) {
+            closePatchNotes();
+        }
+    });
+}
 
 versusModeBtn.addEventListener('click', () => {
     audio.ensureContext();

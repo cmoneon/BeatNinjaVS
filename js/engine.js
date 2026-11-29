@@ -37,6 +37,7 @@ const NET_CODE_TO_DIR = {
 };
 const COLORS = ['#ef4444', '#3b82f6'];
 const EDGE_BUFFER = 55;
+const TRAIL_MAX_AGE = 0.16; // Seconds before cursor swipe trail fades completely away
 
 function segmentIntersectsRect(x1, y1, x2, y2, rx, ry, rw, rh) {
     const minX = Math.min(x1, x2);
@@ -170,6 +171,7 @@ export class BeatNinjaBoard {
         this.particles = [];
         this.floatingTexts = [];
         this.swipeTrail = [];
+        this.lastPointerPos = null;
         this.nextBlockId = 1;
         this.pendingNetworkEvents = [];
 
@@ -256,6 +258,7 @@ export class BeatNinjaBoard {
         this.particles = [];
         this.floatingTexts = [];
         this.swipeTrail = [];
+        this.lastPointerPos = null;
         this.pendingNetworkEvents = [];
         this.nextBlockId = 1;
 
@@ -326,6 +329,7 @@ export class BeatNinjaBoard {
         if (this.state !== 'playing') return;
         this.state = 'paused';
         this.swipeTrail = [];
+        this.lastPointerPos = null;
     }
 
     resume() {
@@ -333,18 +337,25 @@ export class BeatNinjaBoard {
         this.state = 'playing';
         this.isSwiping = this.isAutoSliceEnabled && this.mode === 'solo';
         this.swipeTrail = [];
+        this.lastPointerPos = null;
     }
 
     stop(finalState = 'ended') {
         this.state = finalState;
         this.isSwiping = false;
         this.swipeTrail = [];
+        this.lastPointerPos = null;
     }
 
     setAutoSlice(enabled) {
         this.isAutoSliceEnabled = this.mode === 'solo' ? Boolean(enabled) : false;
         this.isSwiping = this.isAutoSliceEnabled && this.state === 'playing';
         this.swipeTrail = [];
+        this.lastPointerPos = null;
+    }
+
+    isVersusMode() {
+        return this.mode === 'versus' || this.mode === 'mirror';
     }
 
     emitHud() {
@@ -372,7 +383,7 @@ export class BeatNinjaBoard {
         const colorIndex = note.c || 0;
 
         let color = COLORS[colorIndex];
-        if (type === 'bomb') color = '#facc15';
+        if (type === 'bomb') color = this.isVersusMode() ? '#f97316' : '#facc15';
         if (type === 'heart') color = '#f472b6';
 
         return {
@@ -468,6 +479,14 @@ export class BeatNinjaBoard {
             }
         }
 
+        // Smoothly age and fade out cursor swipe trail even when mouse is stationary
+        for (let i = this.swipeTrail.length - 1; i >= 0; i--) {
+            this.swipeTrail[i].age = (this.swipeTrail[i].age ?? 0) + dtSec;
+            if (this.swipeTrail[i].age >= TRAIL_MAX_AGE) {
+                this.swipeTrail.splice(i, 1);
+            }
+        }
+
         const fallSpeedPxPerSec = this.getBaseFallSpeedPxPerSec() * this.speedMultiplier;
 
         if (this.mode === 'mirror') {
@@ -558,8 +577,8 @@ export class BeatNinjaBoard {
             }
         }
 
-        if (this.swipeTrail.length > 18) {
-            this.swipeTrail.shift();
+        if (this.swipeTrail.length > 22) {
+            this.swipeTrail.splice(0, this.swipeTrail.length - 22);
         }
     }
 
@@ -772,7 +791,7 @@ export class BeatNinjaBoard {
                 const type = typeMap[raw.t] || 'normal';
                 const isSabotage = raw.s === 1;
                 let color = COLORS[raw.c || 0];
-                if (type === 'bomb') color = isSabotage ? '#f97316' : '#facc15';
+                if (type === 'bomb') color = (isSabotage || this.isVersusMode()) ? '#f97316' : '#facc15';
                 if (type === 'heart') color = '#f472b6';
                 return {
                     id: raw.id,
@@ -790,7 +809,12 @@ export class BeatNinjaBoard {
         }
 
         if (Array.isArray(snapshot.trail)) {
-            this.swipeTrail = snapshot.trail.map(([x, y]) => ({ x, y }));
+            const len = snapshot.trail.length;
+            this.swipeTrail = snapshot.trail.map(([x, y], idx) => ({
+                x,
+                y,
+                age: len > 1 ? (1 - idx / (len - 1)) * (TRAIL_MAX_AGE * 0.55) : 0
+            }));
         }
 
         if (Array.isArray(snapshot.warnings)) {
@@ -898,16 +922,22 @@ export class BeatNinjaBoard {
             }
 
             if (this.swipeTrail.length > 1) {
-                ctx.strokeStyle = this.mode === 'mirror'
-                    ? 'rgba(244, 114, 182, 0.72)'
-                    : 'rgba(255, 255, 255, 0.8)';
+                const baseRgb = this.mode === 'mirror' ? '244, 114, 182' : '255, 255, 255';
+                const maxAlpha = this.mode === 'mirror' ? 0.72 : 0.82;
                 ctx.lineCap = 'round';
                 ctx.lineJoin = 'round';
                 for (let i = 1; i < this.swipeTrail.length; i++) {
-                    ctx.lineWidth = (i / this.swipeTrail.length) * 14;
+                    const p0 = this.swipeTrail[i - 1];
+                    const p1 = this.swipeTrail[i];
+                    const life = Math.max(0, 1 - (p1.age ?? 0) / TRAIL_MAX_AGE);
+                    const posFactor = i / this.swipeTrail.length;
+                    const fade = life * posFactor;
+                    if (fade <= 0.01) continue;
+                    ctx.strokeStyle = `rgba(${baseRgb}, ${(maxAlpha * fade).toFixed(3)})`;
+                    ctx.lineWidth = Math.max(1, fade * 14);
                     ctx.beginPath();
-                    ctx.moveTo(this.swipeTrail[i - 1].x, this.swipeTrail[i - 1].y);
-                    ctx.lineTo(this.swipeTrail[i].x, this.swipeTrail[i].y);
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
                     ctx.stroke();
                 }
             }
@@ -932,8 +962,10 @@ export class BeatNinjaBoard {
             ctx.scale(1.12, 1.12);
         }
 
-        ctx.fillStyle = block.color;
-        if (block.isSabotage) {
+        const useSabotageBombStyle = block.type === 'bomb' && (block.isSabotage || this.isVersusMode());
+
+        ctx.fillStyle = useSabotageBombStyle ? '#f97316' : block.color;
+        if (useSabotageBombStyle) {
             const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.02);
             ctx.strokeStyle = pulse > 0.5 ? '#ef4444' : '#fef08a';
             ctx.lineWidth = 5;
@@ -979,11 +1011,11 @@ export class BeatNinjaBoard {
                 ctx.restore();
             }
         } else if (block.type === 'bomb') {
-            ctx.fillStyle = block.isSabotage ? '#7f1d1d' : '#4b5563';
+            ctx.fillStyle = useSabotageBombStyle ? '#7f1d1d' : '#4b5563';
             ctx.beginPath();
             ctx.arc(0, 0, block.size * 0.3, 0, Math.PI * 2);
             ctx.fill();
-            if (block.isSabotage) {
+            if (useSabotageBombStyle) {
                 ctx.fillStyle = '#fef08a';
                 ctx.font = '800 22px Poppins, sans-serif';
                 ctx.fillText('⚡', 0, 1);
@@ -1018,7 +1050,9 @@ export class BeatNinjaBoard {
             if (this.state !== 'playing' || this.isAutoSliceEnabled) return;
             if (this.audio) this.audio.ensureContext();
             this.isSwiping = true;
-            this.swipeTrail = [this.getCanvasCoords(e)];
+            const pt = this.getCanvasCoords(e);
+            this.lastPointerPos = pt;
+            this.swipeTrail = [{ x: pt.x, y: pt.y, age: 0 }];
         };
 
         const move = (e) => {
@@ -1026,8 +1060,15 @@ export class BeatNinjaBoard {
             if (this.isAutoSliceEnabled || this.isSwiping) {
                 if (e.cancelable) e.preventDefault();
                 const pt = this.getCanvasCoords(e);
-                const prev = this.swipeTrail[this.swipeTrail.length - 1] || pt;
-                this.swipeTrail.push(pt);
+                const prev = this.lastPointerPos || pt;
+                if (this.swipeTrail.length === 0 && this.lastPointerPos) {
+                    this.swipeTrail.push({ x: prev.x, y: prev.y, age: 0 });
+                }
+                this.swipeTrail.push({ x: pt.x, y: pt.y, age: 0 });
+                if (this.swipeTrail.length > 22) {
+                    this.swipeTrail.shift();
+                }
+                this.lastPointerPos = pt;
                 this.checkSlice(prev.x, prev.y, pt.x, pt.y);
             }
         };
@@ -1035,17 +1076,18 @@ export class BeatNinjaBoard {
         const end = () => {
             if (this.isAutoSliceEnabled) return;
             this.isSwiping = false;
-            this.swipeTrail = [];
+            this.lastPointerPos = null;
         };
 
         this.canvas.addEventListener('mousedown', start);
         this.canvas.addEventListener('mousemove', move);
         window.addEventListener('mouseup', end);
         this.canvas.addEventListener('mouseleave', () => {
+            this.lastPointerPos = null;
             if (this.isAutoSliceEnabled) {
                 this.swipeTrail = [];
             } else {
-                end();
+                this.isSwiping = false;
             }
         });
         this.canvas.addEventListener('touchstart', start, { passive: false });
