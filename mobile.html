@@ -1,33 +1,843 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="m-manifest.json">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
     <title>BeatNinja VS — Mobile</title>
     <link rel="icon" type="image/x-icon" href="BeatNinja.ico">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="m-styles.css?v=1">
 </head>
-<body class="bg-slate-950 text-white select-none min-h-[100dvh] flex items-center justify-center p-5 relative overflow-hidden">
 
-    <!-- Subtle ambient blue/red glow -->
-    <div class="pointer-events-none fixed inset-0 overflow-hidden">
-        <div class="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-blue-600/20 blur-3xl"></div>
-        <div class="absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-red-600/20 blur-3xl"></div>
+<body class="bg-slate-950 text-white select-none">
+
+    <div id="appContainer" class="relative w-full h-[100dvh] overflow-hidden">
+
+        <!-- ==================== SOLO VIEW ==================== -->
+        <div id="soloView" class="relative w-full h-full">
+            <canvas id="soloCanvas" class="w-full h-full"></canvas>
+
+            <div id="soloHud"
+                class="absolute top-0 left-0 right-0 px-3 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))] flex flex-col items-center pointer-events-none hidden">
+                <div id="soloLifeBar" class="w-full max-w-xs h-2.5 flex gap-1.5 mb-2">
+                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                </div>
+
+                <div class="w-full flex justify-between items-center text-2xl sm:text-3xl font-bold">
+                    <div class="w-1/3 text-left flex items-center gap-2 min-w-0">
+                        <button id="soloPauseBtn"
+                            class="w-10 h-10 rounded-full bg-gray-800/80 active:bg-gray-700 flex items-center justify-center transition-transform active:scale-95 pointer-events-auto border border-white/15 shrink-0">
+                            <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                        </button>
+                        <div class="flex flex-col text-[10px] leading-tight min-w-0">
+                            <span id="soloTrackBadge" class="font-bold text-blue-400 truncate max-w-[110px]"></span>
+                            <span id="soloSpeedBadge" class="font-mono text-gray-400">1.0x</span>
+                        </div>
+                    </div>
+                    <div class="w-1/3 text-center hud-text">
+                        <span id="soloScore">0</span>
+                    </div>
+                    <div class="w-1/3 text-right hud-text">
+                        <span id="soloMultiplier"
+                            class="text-xl sm:text-2xl font-bold text-gray-500 transition-colors duration-300">x1</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== MOBILE VERSUS VIEW (DOCKED TOP-RIGHT OPP VIEW) ==================== -->
+        <div id="versusView" class="relative w-full h-full hidden flex flex-col bg-slate-950">
+            <!-- Unified Top HUD Zone: Left (Status Bar + Extended YOU HUD) | Right (Docked Opponent View) -->
+            <div
+                class="shrink-0 px-2 pt-[max(0.4rem,env(safe-area-inset-top))] pb-2 bg-slate-900/95 border-b border-blue-500/30 flex items-stretch gap-2 z-20">
+                <!-- LEFT COLUMN: Match Status Bar + Extended YOU Card -->
+                <div class="flex-1 min-w-0 flex flex-col gap-1.5">
+                    <!-- Compact Match Bar -->
+                    <div class="flex items-center justify-between gap-1.5 bg-slate-950/70 border border-white/10 rounded-xl px-2 py-1">
+                        <div class="flex items-center gap-1.5 min-w-0">
+                            <span
+                                class="px-1.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-extrabold text-[10px] tracking-wide shrink-0">VS</span>
+                            <span id="versusTrackBadge"
+                                class="text-white font-bold truncate text-[11px] sm:text-xs"></span>
+                            <span id="versusSpeedBadge"
+                                class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono text-[10px] font-bold shrink-0">1.0x</span>
+                            <span id="versusRoomBadge" class="hidden"></span>
+                            <span id="versusPing" class="hidden"></span>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <div id="scoreLeadBadge"
+                                class="px-2 py-0.5 rounded-full bg-slate-800 border border-white/10 text-[10px] font-extrabold tracking-wide text-gray-300">
+                                TIED
+                            </div>
+                            <button id="versusSettingsBtn"
+                                class="w-7 h-7 rounded-lg bg-slate-800 active:bg-slate-700 border border-white/10 flex items-center justify-center text-gray-200 transition shrink-0"
+                                aria-label="Match Settings">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                                    </path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Extended Local Player (YOU) HUD Card — fills cleanly down to match Opp View -->
+                    <div
+                        class="flex-1 bg-slate-950/75 border border-blue-500/35 rounded-xl px-3 py-2.5 flex flex-col justify-between">
+                        <!-- Name + Multiplier + Score -->
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span
+                                    class="px-1.5 py-0.5 rounded bg-blue-500 text-white text-[10px] font-extrabold uppercase shrink-0">YOU</span>
+                                <span id="localPlayerNameHud"
+                                    class="font-bold text-sm truncate text-blue-100">Player 1</span>
+                            </div>
+                            <div class="flex items-baseline gap-2 shrink-0">
+                                <span id="localMultiplier"
+                                    class="text-base font-extrabold text-gray-500">x1</span>
+                                <span id="localScore"
+                                    class="text-2xl font-black text-white tabular-nums leading-none">0</span>
+                            </div>
+                        </div>
+
+                        <!-- Lives Bar -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-blue-300/80">Lives</span>
+                            </div>
+                            <div id="localLifeBar" class="h-2.5 flex gap-1.5">
+                                <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                                <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                                <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                                <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                            </div>
+                        </div>
+
+                        <!-- Sabotage Charge Meter -->
+                        <div>
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-blue-300/80">⚡ Bomb Charge</span>
+                                <span class="text-[10px] font-bold text-amber-300 tabular-nums">Sent: <span id="localBombsSent">0</span></span>
+                            </div>
+                            <div
+                                class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-blue-500/35">
+                                <div id="localSabotageBar"
+                                    class="h-full bg-gradient-to-r from-blue-500 to-amber-400 transition-all duration-150"
+                                    style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- RIGHT COLUMN: Docked Opponent View (PiP) -->
+                <div
+                    class="w-[104px] sm:w-[130px] shrink-0 rounded-xl bg-slate-950 border-2 border-red-500/55 shadow-[0_0_18px_rgba(239,68,68,0.16)] overflow-hidden flex flex-col">
+                    <!-- Opponent Compact Header -->
+                    <div class="px-1.5 py-1 bg-red-950/70 border-b border-red-500/30 leading-tight">
+                        <div class="flex items-center gap-1 min-w-0">
+                            <span class="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0"></span>
+                            <span id="remotePlayerNameHud" class="text-[9px] font-extrabold text-red-100 truncate">Opponent</span>
+                        </div>
+                        <div class="flex items-center justify-between mt-0.5">
+                            <span id="remoteScore" class="text-[11px] font-black text-white tabular-nums leading-none">0</span>
+                            <span id="remoteMultiplier" class="text-[9px] font-extrabold text-gray-400 leading-none">x1</span>
+                        </div>
+                    </div>
+
+                    <!-- Opponent Live Mirror Canvas -->
+                    <div class="w-full aspect-[3/4] bg-slate-950 relative overflow-hidden pointer-events-none">
+                        <canvas id="remoteVersusCanvas" class="w-full h-full block pointer-events-none"></canvas>
+                    </div>
+
+                    <!-- Opponent Mini Footer (Lives + Sabotage Meter) -->
+                    <div class="px-1.5 py-1 bg-slate-900/95 border-t border-red-500/25 space-y-1">
+                        <div id="remoteLifeBar" class="h-1.5 flex gap-0.5">
+                            <div class="life-segment h-full w-1/4 rounded-sm bg-gray-600"></div>
+                            <div class="life-segment h-full w-1/4 rounded-sm bg-gray-600"></div>
+                            <div class="life-segment h-full w-1/4 rounded-sm bg-gray-600"></div>
+                            <div class="life-segment h-full w-1/4 rounded-sm bg-gray-600"></div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <span class="text-[8px] font-bold text-red-300">⚡</span>
+                            <div class="flex-1 h-1.5 bg-slate-800 rounded-full overflow-hidden border border-red-500/30">
+                                <div id="remoteSabotageBar"
+                                    class="h-full bg-gradient-to-r from-red-500 to-orange-400 transition-all duration-150"
+                                    style="width: 0%"></div>
+                            </div>
+                            <span id="remoteBombsSent" class="text-[9px] font-bold text-orange-300 tabular-nums">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 100% Unobstructed Full-Width Local Playable Arena -->
+            <div id="mobileVersusArena"
+                class="relative flex-1 min-h-0 w-full flex items-center justify-center px-1.5 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] bg-slate-950 overflow-hidden">
+                <canvas id="localVersusCanvas"
+                    class="versus-canvas-mobile border-2 border-blue-500/40 shadow-[0_0_25px_rgba(59,130,246,0.16)]"></canvas>
+            </div>
+
+            <!-- Sabotage Projectile FX Layer (spans full Versus view so bombs fly between arena & top-right Opp View) -->
+            <div id="sabotageFxLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-30"></div>
+        </div>
+
+        <!-- ==================== EPILEPSY WARNING POPUP ==================== -->
+        <div id="epilepsyOverlay"
+            class="fixed inset-0 flex justify-center items-center p-4 z-50 bg-slate-950/95 backdrop-blur-md transition-opacity duration-300">
+            <div
+                class="menu-card p-7 sm:p-10 text-center w-full max-w-md border border-amber-400/25 shadow-[0_0_50px_rgba(245,158,11,0.12)]">
+                <div
+                    class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-amber-500/15 border border-amber-400/35 flex items-center justify-center">
+                    <svg class="w-8 h-8 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z">
+                        </path>
+                    </svg>
+                </div>
+                <h2 class="text-2xl sm:text-3xl font-black tracking-tight text-white mb-3">
+                    Photosensitivity Warning
+                </h2>
+                <p class="text-sm text-gray-300 leading-relaxed mb-6">
+                    <span class="font-bold text-blue-400">BeatNinja</span> <span
+                        class="font-bold text-red-400">VS</span> contains flashing lights, high-contrast neon effects,
+                    and rapid rhythmic patterns that may trigger seizures in individuals with photosensitive epilepsy.
+                    Player discretion is advised.
+                </p>
+                <button id="epilepsyAcceptBtn"
+                    class="w-full py-3.5 px-8 rounded-full bg-gradient-to-r from-blue-500 to-red-500 hover:from-blue-400 hover:to-red-400 text-white font-black text-lg tracking-wide transition transform hover:scale-[1.02] active:scale-[0.99] shadow-[0_0_24px_rgba(59,130,246,0.3)]">
+                    I Understand
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== START MENU ==================== -->
+        <div id="startMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 bg-slate-950/75">
+            <div id="startMenuCard"
+                class="menu-card p-5 sm:p-10 text-center w-full max-w-2xl max-h-[92dvh] overflow-y-auto transition-shadow duration-75">
+                <div class="flex flex-col items-center mb-3">
+                    <h1 id="menuTitle"
+                        class="menu-viz-title text-4xl sm:text-7xl font-black tracking-tight inline-flex items-baseline justify-center"
+                        aria-label="BeatNinja VS">
+                        BeatNinja VS
+                    </h1>
+                    <div id="menuVizBars" class="flex items-end justify-center gap-1 h-5 mt-2" aria-hidden="true"></div>
+                </div>
+                <p class="text-xs sm:text-base text-gray-300 mb-5">
+                    Swipe across arrows in the right direction, dodge yellow bombs, and build combos!
+                </p>
+
+                <!-- Nickname Input -->
+                <div class="max-w-xs mx-auto mb-6 text-left">
+                    <label for="playerNameInput"
+                        class="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-1.5">Ninja Name</label>
+                    <input id="playerNameInput" type="text" maxlength="16" placeholder="Enter your name..."
+                        class="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-white/15 text-white font-semibold focus:outline-none focus:border-blue-400 transition">
+                </div>
+
+                <!-- Mode Selection -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                    <button id="soloModeBtn"
+                        class="group text-left p-5 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-blue-500/35 hover:border-blue-400 transition-all transform hover:-translate-y-0.5">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xl font-extrabold text-blue-400">Solo Mode</span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-gray-300">Classic BeatNinja endless survival. Chase your
+                            personal best on every track.</p>
+                    </button>
+
+                    <button id="versusModeBtn"
+                        class="group text-left p-5 rounded-2xl bg-slate-800/70 hover:bg-slate-800 border border-red-500/35 hover:border-red-400 transition-all transform hover:-translate-y-0.5">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xl font-extrabold text-red-400">Online Versus</span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-gray-300">Real-time split screen! Fill your charge meter to
+                            launch sabotage bombs at your rival.</p>
+                        <p class="text-xs text-red-300/90 font-semibold mt-2">1v1 Quick Match or Room Code</p>
+                    </button>
+                </div>
+
+                <div
+                    class="grid grid-cols-3 gap-2 text-xs text-gray-400 bg-slate-900/60 rounded-xl p-3 border border-white/5">
+                    <div><span class="text-yellow-400 font-bold">Bombs:</span> Avoid slicing</div>
+                    <div><span class="text-pink-400 font-bold">Hearts:</span> +1 Life</div>
+                    <div><span class="text-red-400 font-bold">Sabotage:</span> Sends charged bombs</div>
+                </div>
+                <p class="mt-4 text-[11px] text-gray-500 font-medium tracking-wide">Made by cmoneon - V1.3.1</p>
+            </div>
+        </div>
+
+        <!-- ==================== SOLO SONG SELECT ==================== -->
+        <div id="soloSelectMenu"
+            class="absolute inset-0 flex justify-center items-center p-3 sm:p-4 z-30 bg-slate-950/80 hidden">
+            <div class="menu-card p-4 sm:p-8 w-full max-w-2xl max-h-[90dvh] flex flex-col">
+                <div class="flex items-center justify-between mb-4 shrink-0">
+                    <button id="soloSelectBackBtn"
+                        class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-gray-300 transition">←
+                        Back</button>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-blue-400">Select Track</h2>
+                    <button id="soloSelectSettingsBtn"
+                        class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-gray-300 flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                            </path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                        Settings
+                    </button>
+                </div>
+                <p class="text-xs sm:text-sm text-gray-400 text-center mb-3 shrink-0">
+                    Fixed beatmaps synced to each track. Finish the song to loop with a speed boost!
+                </p>
+
+                <!-- Custom BeatSaver Map Importer (Solo Exclusive) -->
+                <div id="customMapDropzone"
+                    class="mb-4 shrink-0 rounded-2xl border-2 border-dashed border-blue-500/35 hover:border-blue-400 bg-slate-900/70 hover:bg-slate-900/90 px-4 py-3 transition-all cursor-pointer">
+                    <input id="customZipInput" type="file" accept=".zip,application/zip" multiple class="hidden">
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5">
+                        <div class="flex items-center gap-3 text-left min-w-0">
+                            <div
+                                class="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center shrink-0 text-blue-400">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12">
+                                    </path>
+                                </svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm font-extrabold text-blue-400">Import BeatSaber Map</span>
+                                    <span
+                                        class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-400/25 font-bold uppercase">BETA</span>
+                                </div>
+                                <p class="text-[11px] text-gray-400 truncate">Drop a Beat Saber map .zip here or browse
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <a id="findBeatSaverBtn" href="https://beatsaver.com" target="_blank" rel="noopener noreferrer"
+                                class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-gray-200 text-xs font-bold transition shrink-0">
+                                Find Maps
+                            </a>
+                            <button id="customZipBrowseBtn" type="button"
+                                class="px-3.5 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 text-blue-300 text-xs font-extrabold transition shrink-0">
+                                Upload .zip
+                            </button>
+                        </div>
+                    </div>
+                    <p id="customImportStatus" class="hidden mt-2 text-xs font-semibold"></p>
+                </div>
+
+                <div id="soloTrackList" class="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1"></div>
+            </div>
+        </div>
+
+        <!-- ==================== ONLINE LOBBY ==================== -->
+        <div id="lobbyMenu" class="absolute inset-0 flex justify-center items-center p-3 sm:p-4 z-30 bg-slate-950/80 hidden">
+            <div class="menu-card p-5 sm:p-8 w-full max-w-xl max-h-[92dvh] overflow-y-auto">
+                <div class="flex items-center justify-between mb-5">
+                    <button id="lobbyBackBtn"
+                        class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-gray-300 transition">←
+                        Back</button>
+                    <h2 class="text-2xl sm:text-3xl font-extrabold text-red-400">Online Versus</h2>
+                    <span id="lobbyOnlineBadge" class="text-xs text-emerald-400 font-semibold"></span>
+                </div>
+
+                <!-- Versus Game Mode Selector -->
+                <div class="mb-5">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-2">Game Mode</p>
+                    <div class="grid grid-cols-2 gap-3">
+                        <button id="modeQuickPlayBtn" type="button"
+                            class="cursor-pointer text-left p-3.5 rounded-xl border-2 mode-card-active-blue transition-all">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-extrabold text-sm sm:text-base text-blue-300">Versus</span>
+                                <span
+                                    class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/25 text-blue-200 font-bold uppercase">Single
+                                    Play</span>
+                            </div>
+                            <p class="text-[11px] text-gray-300 leading-snug">Most points at the end (or knockout) wins.
+                            </p>
+                        </button>
+                        <button id="modeInfiniteBtn" type="button"
+                            class="cursor-pointer text-left p-3.5 rounded-xl border-2 mode-card-idle hover:border-red-400/50 transition-all">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-extrabold text-sm sm:text-base text-red-300">Versus Infinite</span>
+                                <span
+                                    class="text-[10px] px-1.5 py-0.5 rounded bg-red-500/20 text-red-200 font-bold uppercase">Endless</span>
+                            </div>
+                            <p class="text-[11px] text-gray-400 leading-snug">The song loops faster each round until one
+                                player runs out of lives.</p>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Quick Match -->
+                <div
+                    class="mb-5 p-5 rounded-2xl bg-gradient-to-r from-blue-950/60 via-slate-900/70 to-red-950/60 border border-red-500/30">
+                    <h3 class="text-lg font-bold mb-1">Quick Match</h3>
+                    <p class="text-xs sm:text-sm text-gray-300 mb-4">Automatically pair with another online player in
+                        your chosen mode.</p>
+                    <div id="quickMatchIdle">
+                        <button id="quickMatchBtn"
+                            class="w-full py-3 rounded-xl bg-gradient-to-r from-blue-500 to-red-500 hover:from-blue-400 hover:to-red-400 text-white font-extrabold text-lg transition transform hover:scale-[1.01] shadow-lg">
+                            Find Opponent
+                        </button>
+                    </div>
+                    <div id="quickMatchSearching"
+                        class="hidden flex flex-col gap-2.5 bg-slate-900/80 px-4 py-3 rounded-xl border border-red-400/30">
+                        <div class="flex items-center justify-between gap-3">
+                            <span id="quickMatchSearchingLabel"
+                                class="font-semibold text-red-200 text-sm sm:text-base">Searching for opponent...</span>
+                            <button id="cancelMatchBtn"
+                                class="px-3 py-1 rounded-lg bg-red-600/80 hover:bg-red-500 text-xs font-bold shrink-0">Cancel</button>
+                        </div>
+                        <div
+                            class="search-loader-track w-full h-1.5 rounded-full bg-slate-800 overflow-hidden relative">
+                            <div
+                                class="search-loader-bar h-full rounded-full bg-gradient-to-r from-blue-500 to-red-500">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Private Room -->
+                <div class="p-5 rounded-2xl bg-slate-900/60 border border-white/10">
+                    <h3 class="text-lg font-bold mb-3">Play With a Friend</h3>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button id="createRoomBtn"
+                            class="py-3 px-4 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-extrabold transition">
+                            Create Room
+                        </button>
+                        <div class="flex gap-2">
+                            <input id="joinCodeInput" type="text" maxlength="4" placeholder="CODE"
+                                class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border border-white/15 text-center font-mono font-bold uppercase tracking-widest focus:outline-none focus:border-blue-400">
+                            <button id="joinRoomBtn"
+                                class="px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 font-bold transition shrink-0">Join</button>
+                        </div>
+                    </div>
+                    <p id="lobbyError" class="text-red-400 text-xs font-semibold mt-3 hidden"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== ROOM STAGING SCREEN ==================== -->
+        <div id="roomMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 bg-slate-950/80 hidden">
+            <div class="menu-card p-6 sm:p-8 w-full max-w-xl text-center">
+                <div class="flex items-center justify-between mb-4">
+                    <button id="leaveRoomBtn"
+                        class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-semibold text-gray-300 transition">Leave
+                        Room</button>
+                    <span class="text-xs font-bold uppercase tracking-widest text-gray-400">Private Match Room</span>
+                    <div class="w-20"></div>
+                </div>
+
+                <div class="mb-5">
+                    <p class="text-xs text-gray-400 uppercase tracking-wider mb-1">Room Code</p>
+                    <div
+                        class="inline-flex items-center gap-3 px-5 py-2.5 rounded-2xl bg-slate-900 border border-blue-500/40">
+                        <span id="roomCodeDisplay"
+                            class="text-3xl sm:text-4xl font-mono font-black tracking-[0.25em] text-blue-400">----</span>
+                        <button id="copyInviteBtn"
+                            class="px-3 py-1.5 rounded-lg bg-blue-500/20 hover:bg-blue-500/30 text-blue-300 text-xs font-bold transition">
+                            Copy Link
+                        </button>
+                    </div>
+                    <p id="copyFeedback" class="text-xs text-emerald-400 mt-1.5 h-4"></p>
+                </div>
+
+                <!-- Room Mode Selector (Host can toggle) -->
+                <div class="mb-5">
+                    <div class="inline-flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-white/10">
+                        <button id="roomModeQuickBtn" type="button"
+                            class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-blue-500 text-white">
+                            Versus
+                        </button>
+                        <button id="roomModeInfiniteBtn" type="button"
+                            class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition text-gray-400 hover:text-white">
+                            Versus Infinite
+                        </button>
+                    </div>
+                    <p id="roomModeHint" class="text-[11px] text-gray-400 mt-1.5">1 song · Most points or knockout wins
+                    </p>
+                </div>
+
+                <!-- Two Player Slots -->
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div id="slot1Card" class="p-4 rounded-2xl bg-slate-900/80 border border-blue-500/40">
+                        <p class="text-xs font-bold text-blue-400 uppercase mb-1">Player 1</p>
+                        <p id="slot1Name" class="text-lg font-extrabold truncate">-</p>
+                        <span id="slot1Status"
+                            class="inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-700 text-gray-300">Not
+                            Ready</span>
+                    </div>
+                    <div id="slot2Card" class="p-4 rounded-2xl bg-slate-900/80 border border-red-500/35">
+                        <p class="text-xs font-bold text-red-400 uppercase mb-1">Player 2</p>
+                        <p id="slot2Name" class="text-lg font-extrabold truncate text-gray-500">Waiting...</p>
+                        <span id="slot2Status"
+                            class="inline-block mt-2 px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-800 text-gray-500">Empty</span>
+                    </div>
+                </div>
+
+                <button id="readyToggleBtn" disabled
+                    class="w-full py-3.5 rounded-full bg-blue-500 hover:bg-blue-400 disabled:bg-slate-700 disabled:text-gray-400 text-white font-black text-xl transition">
+                    Waiting for Opponent...
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== SONG VOTE OVERLAY (VERSUS) ==================== -->
+        <div id="songVoteOverlay"
+            class="absolute inset-0 flex flex-col justify-center items-center bg-slate-950/90 backdrop-blur-md z-40 hidden p-4">
+            <div class="menu-card p-6 sm:p-8 w-full max-w-xl text-center">
+                <p class="text-xs font-bold uppercase tracking-[0.25em] text-red-400 mb-1">Vote For Your Track</p>
+                <div class="flex items-center justify-center gap-2 mb-5">
+                    <div id="voteTimer" class="text-5xl font-black text-white tabular-nums w-14">10</div>
+                    <div class="flex-1 h-2 bg-slate-800 rounded-full overflow-hidden">
+                        <div id="voteTimerBar"
+                            class="h-full bg-gradient-to-r from-blue-500 to-red-500 transition-all duration-200"
+                            style="width:100%"></div>
+                    </div>
+                </div>
+
+                <div id="voteCandidates" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                    <!-- Filled by JS -->
+                </div>
+
+                <p id="voteStatusLine" class="text-xs text-gray-400 font-semibold h-4"></p>
+            </div>
+        </div>
+
+        <!-- ==================== VOTE RESULT FLASH ==================== -->
+        <div id="voteResultOverlay"
+            class="absolute inset-0 flex flex-col justify-center items-center bg-slate-950/85 backdrop-blur-sm z-40 hidden p-4">
+            <div class="menu-card p-6 sm:p-10 w-full max-w-sm text-center">
+                <p class="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Playing Next</p>
+                <div id="voteResultAccent" class="w-16 h-1.5 rounded-full mx-auto mb-4" style="background:#22d3ee">
+                </div>
+                <p id="voteResultTitle" class="text-3xl sm:text-4xl font-black text-white mb-1">-</p>
+                <p id="voteResultArtist" class="text-sm text-gray-400 mb-4">-</p>
+                <div id="voteResultBadges" class="flex justify-center gap-2 flex-wrap mb-4"></div>
+                <p class="text-xs text-gray-500 animate-pulse">Starting soon...</p>
+            </div>
+        </div>
+
+        <!-- ==================== COUNTDOWN OVERLAY ==================== -->
+        <div id="countdownOverlay"
+            class="absolute inset-0 flex flex-col justify-center items-center bg-slate-950/70 backdrop-blur-sm z-40 hidden">
+            <p id="countdownTrackLabel"
+                class="text-sm sm:text-base font-bold uppercase tracking-[0.3em] text-blue-400 mb-2">Get Ready</p>
+            <div id="countdownNumber"
+                class="text-8xl sm:text-9xl font-black text-white drop-shadow-[0_0_25px_rgba(59,130,246,0.6)]">3</div>
+        </div>
+
+        <!-- ==================== CUSTOM MAP OPTIONS MODAL ==================== -->
+        <div id="customMapOptionsModal"
+            class="absolute inset-0 flex justify-center items-center hidden bg-black/70 backdrop-blur-sm z-40 p-4">
+            <div class="menu-card p-6 sm:p-7 w-full max-w-md border border-blue-500/35 shadow-[0_0_40px_rgba(59,130,246,0.16)]">
+                <div class="flex items-start justify-between gap-3 mb-4">
+                    <div class="min-w-0 text-left">
+                        <p class="text-[10px] font-extrabold uppercase tracking-widest text-blue-400 mb-0.5">Map Options</p>
+                        <h3 id="customMapOptionsTitle" class="text-xl font-black text-white truncate">Custom Map</h3>
+                        <p id="customMapOptionsSubtitle" class="text-xs text-gray-400 truncate"></p>
+                    </div>
+                    <button id="customMapOptionsCloseX" type="button"
+                        class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-gray-400 hover:text-white transition shrink-0"
+                        title="Close">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Live chart preview stats -->
+                <div id="customMapOptionsStats"
+                    class="flex items-center justify-center px-3 py-2 mb-5 rounded-xl bg-slate-900/80 border border-white/10 text-[11px] sm:text-xs font-mono text-gray-300 whitespace-nowrap overflow-x-auto">
+                </div>
+
+                <!-- Sliders -->
+                <div class="space-y-5 mb-6 text-left">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <label for="customNoteDensitySlider" class="text-sm font-bold text-gray-100">Note Amount</label>
+                            <span id="customNoteDensityValue" class="text-xs font-mono font-bold text-blue-400">100% · Default</span>
+                        </div>
+                        <input id="customNoteDensitySlider" type="range" min="25" max="250" step="5" value="100"
+                            class="custom-slider">
+                        <div class="flex items-center justify-between text-[11px] text-gray-500 mt-1">
+                            <span>Fewer (25%)</span>
+                            <span>Default</span>
+                            <span>More (250%)</span>
+                        </div>
+                        <p id="customMapLegacyHint" class="hidden mt-1.5 text-[11px] text-amber-300/90">
+                            Re-import this .zip to unlock densities above 100%.
+                        </p>
+                    </div>
+
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <label for="customDiagonalSlider" class="text-sm font-bold text-gray-100">Diagonal Blocks</label>
+                            <span id="customDiagonalValue" class="text-xs font-mono font-bold text-blue-400">50% Any-Way</span>
+                        </div>
+                        <input id="customDiagonalSlider" type="range" min="0" max="100" step="5" value="50"
+                            class="custom-slider">
+                        <div class="flex items-center justify-between text-[11px] text-gray-500 mt-1">
+                            <span>All Single Direction</span>
+                            <span>All Any-Way</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2.5">
+                    <button id="customMapResetBtn" type="button"
+                        class="px-4 py-2.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-white/10 text-gray-300 font-bold text-sm transition">
+                        Reset
+                    </button>
+                    <button id="customMapOptionsDoneBtn" type="button"
+                        class="flex-1 py-2.5 px-6 rounded-full bg-blue-500 hover:bg-blue-400 text-white font-black text-base transition">
+                        Done
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== PAUSE / SETTINGS MODAL ==================== -->
+        <div id="pauseMenu" class="absolute inset-0 flex-col justify-center items-center hidden bg-black/65 z-40 p-4">
+            <div class="menu-card p-7 sm:p-10 text-center w-full max-w-md">
+                <h2 id="pauseTitle" class="text-4xl sm:text-5xl font-extrabold mb-6 text-blue-400">Paused</h2>
+
+                <div class="flex flex-col gap-3 mb-6">
+                    <button id="resumeButton"
+                        class="bg-blue-500 hover:bg-blue-400 text-white font-bold py-3 px-6 rounded-full text-xl transition transform hover:scale-[1.02]">
+                        Resume
+                    </button>
+                    <button id="restartFromPauseButton"
+                        class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-3 px-6 rounded-full text-xl transition">
+                        Restart
+                    </button>
+                    <button id="exitToMenuButton"
+                        class="bg-red-600/85 hover:bg-red-500 text-white font-bold py-2.5 px-6 rounded-full text-base transition">
+                        Back to Main Menu
+                    </button>
+                </div>
+
+                <!-- Auto-Slice Toggle (Desktop only — hidden on mobile touch) -->
+                <div id="autoSliceRow" class="hidden items-center justify-between px-2 mb-5">
+                    <label for="autoSliceSwitch" class="text-base text-gray-200 font-semibold">Auto-Slice
+                        (Hover)</label>
+                    <div class="relative">
+                        <input type="checkbox" id="autoSliceSwitch" class="hidden" />
+                        <label for="autoSliceSwitch"
+                            class="toggle-bg block w-14 h-8 rounded-full bg-gray-600 cursor-pointer"></label>
+                    </div>
+                </div>
+
+                <!-- Fullscreen Toggle (Mobile Android / supported browsers) -->
+                <div id="pauseFullscreenRow" class="hidden flex items-center justify-between px-2 mb-5">
+                    <label for="pauseFullscreenSwitch" class="text-base text-gray-200 font-semibold">Fullscreen</label>
+                    <div class="relative">
+                        <input type="checkbox" id="pauseFullscreenSwitch" class="hidden" />
+                        <label for="pauseFullscreenSwitch"
+                            class="toggle-bg block w-14 h-8 rounded-full bg-gray-600 cursor-pointer"></label>
+                    </div>
+                </div>
+
+                <!-- SFX Toggle -->
+                <div class="flex items-center justify-between px-2 mb-5">
+                    <label for="sfxSwitch" class="text-base text-gray-200 font-semibold">Sound Effects</label>
+                    <div class="relative">
+                        <input type="checkbox" id="sfxSwitch" class="hidden" checked />
+                        <label for="sfxSwitch"
+                            class="toggle-bg block w-14 h-8 rounded-full bg-gray-600 cursor-pointer"></label>
+                    </div>
+                </div>
+
+                <!-- Volume Slider -->
+                <div class="flex items-center gap-3 px-2">
+                    <svg class="w-7 h-7 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z">
+                        </path>
+                    </svg>
+                    <input id="volumeSlider" type="range" min="0" max="100" value="50">
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SOLO GAME OVER ==================== -->
+        <div id="soloGameOverMenu"
+            class="absolute inset-0 flex justify-center items-center hidden bg-black/65 z-40 p-4">
+            <div class="menu-card p-8 sm:p-10 text-center w-full max-w-md">
+                <h2 class="text-5xl font-black mb-2 text-red-500">Game Over</h2>
+                <p class="text-2xl mb-2 text-gray-100 font-bold">Final Score: <span id="finalScore"
+                        class="text-blue-400">0</span></p>
+                <p class="text-base mb-7 text-gray-400">Track High Score: <span id="highScoreMenu"
+                        class="text-yellow-400 font-bold">0</span></p>
+                <div class="flex flex-col gap-3">
+                    <button id="soloRestartBtn"
+                        class="bg-blue-500 hover:bg-blue-400 text-white font-extrabold py-3 px-8 rounded-full text-xl transition transform hover:scale-[1.02]">
+                        Play Again
+                    </button>
+                    <button id="soloBackMenuBtn"
+                        class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 px-8 rounded-full text-base transition">
+                        Main Menu
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== VERSUS MATCH END ==================== -->
+        <div id="versusResultMenu"
+            class="absolute inset-0 flex justify-center items-center hidden bg-black/75 z-40 p-4">
+            <div class="menu-card p-6 sm:p-10 text-center w-full max-w-lg">
+                <h2 id="versusResultTitle" class="text-5xl sm:text-6xl font-black mb-1 text-blue-400">VICTORY!</h2>
+                <p id="versusResultSubtitle" class="text-sm sm:text-base text-gray-300 mb-6"></p>
+
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <div class="p-4 rounded-2xl bg-slate-900/90 border border-blue-500/40">
+                        <p class="text-xs font-bold text-blue-400 uppercase mb-1">You</p>
+                        <p id="resultMyName" class="font-bold text-base truncate mb-2">-</p>
+                        <p class="text-2xl font-black text-white tabular-nums" id="resultMyScore">0</p>
+                        <p class="text-xs text-gray-400 mt-1">Best Combo: <span id="resultMyCombo"
+                                class="text-gray-200 font-bold">0</span></p>
+                        <p class="text-xs text-gray-400">Bombs Sent: <span id="resultMyBombs"
+                                class="text-amber-300 font-bold">0</span></p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-900/90 border border-red-500/40">
+                        <p class="text-xs font-bold text-red-400 uppercase mb-1">Opponent</p>
+                        <p id="resultOppName" class="font-bold text-base truncate mb-2">-</p>
+                        <p class="text-2xl font-black text-white tabular-nums" id="resultOppScore">0</p>
+                        <p class="text-xs text-gray-400 mt-1">Best Combo: <span id="resultOppCombo"
+                                class="text-gray-200 font-bold">0</span></p>
+                        <p class="text-xs text-gray-400">Bombs Sent: <span id="resultOppBombs"
+                                class="text-orange-300 font-bold">0</span></p>
+                    </div>
+                </div>
+
+                <p id="rematchStatusText" class="text-xs text-red-300 font-semibold h-5 mb-3"></p>
+
+                <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                    <button id="rematchBtn"
+                        class="flex-1 bg-gradient-to-r from-blue-500 to-red-500 hover:from-blue-400 hover:to-red-400 disabled:opacity-50 disabled:cursor-not-allowed text-white font-black py-3 px-6 rounded-full text-lg transition">
+                        Rematch
+                    </button>
+                    <button id="versusLeaveAfterBtn"
+                        class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-6 rounded-full text-lg transition">
+                        Lobby
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== GESTURE / FULLSCREEN / INSTALL POPUP ==================== -->
+        <div id="gestureInfoModal"
+            class="fixed inset-0 flex justify-center items-center hidden bg-black/75 backdrop-blur-sm z-50 p-4">
+            <div class="menu-card p-5 sm:p-6 w-full max-w-sm border border-blue-500/35 shadow-[0_0_40px_rgba(59,130,246,0.18)] text-center">
+                <div class="flex items-center justify-between gap-2 mb-3">
+                    <h3 id="gestureInfoTitle" class="text-lg font-black text-white text-left">Fullscreen Recommended</h3>
+                    <button id="gestureInfoCloseX" type="button"
+                        class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-gray-400 hover:text-white transition shrink-0"
+                        aria-label="Close">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="rounded-xl overflow-hidden border border-white/10 bg-slate-950/90 mb-3.5">
+                    <img src="gesture_nav.gif" alt="Phone gesture navigation demonstration"
+                        class="w-full max-h-52 object-contain mx-auto block">
+                </div>
+
+                <p id="gestureInfoText" class="text-xs sm:text-sm text-gray-300 leading-relaxed mb-5">
+                    Fullscreen mode hides system bars and requires a double-swipe from the edges, preventing accidental back or home gestures while slicing.
+                </p>
+
+                <div class="flex items-center gap-2.5">
+                    <button id="gestureInfoCancelBtn" type="button"
+                        class="flex-1 py-2.5 px-4 rounded-full bg-slate-800 hover:bg-slate-700 border border-white/10 text-gray-200 font-bold text-sm transition">
+                        Cancel
+                    </button>
+                    <button id="gestureInfoConfirmBtn" type="button"
+                        class="flex-1 py-2.5 px-4 rounded-full bg-blue-500 hover:bg-blue-400 text-white font-extrabold text-sm transition">
+                        Continue
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== BOTTOM-RIGHT MENU CONTROLS (INSTALL / FULLSCREEN / PATCH NOTES) ==================== -->
+        <div id="patchNotesWidget" class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[35]">
+            <div id="patchNotesPopup"
+                class="hidden absolute bottom-14 right-0 w-72 sm:w-80 menu-card p-4 border border-blue-500/35 shadow-[0_12px_36px_rgba(0,0,0,0.6)] text-left">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-blue-400">Update Notes</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30 font-bold">V1.3.1</span>
+                    </div>
+                    <button id="patchNotesCloseBtn" type="button"
+                        class="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-slate-800 transition"
+                        aria-label="Close update notes">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">
+                    Added custom song tuning and update notes, as well as cleaning up old files and general prettying up.
+                </p>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="fullscreenToggleBtn" type="button"
+                    class="hidden w-11 h-11 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-blue-500/35 hover:border-blue-400 text-blue-400 hover:text-blue-300 shadow-[0_6px_20px_rgba(0,0,0,0.45)] flex items-center justify-center transition active:scale-95"
+                    title="Toggle Fullscreen" aria-label="Toggle Fullscreen">
+                    <svg id="fullscreenEnterIcon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"></path>
+                    </svg>
+                    <svg id="fullscreenExitIcon" class="w-5 h-5 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M8 4v4H4M16 4v4h4M8 20v-4H4M16 20v-4h4"></path>
+                    </svg>
+                </button>
+
+                <button id="patchNotesBtn" type="button"
+                    class="w-11 h-11 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-blue-500/35 hover:border-blue-400 text-blue-400 hover:text-blue-300 shadow-[0_6px_20px_rgba(0,0,0,0.45)] flex items-center justify-center transition transform hover:scale-105 active:scale-95"
+                    title="Update Notes" aria-label="Update Notes" aria-expanded="false">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z">
+                        </path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
     </div>
 
-    <main class="menu-card relative z-10 w-full max-w-md px-6 py-10 text-center">
-        <h1 class="text-4xl sm:text-5xl font-black tracking-tight mb-5 text-transparent bg-clip-text bg-gradient-to-r from-[#3b82f6] via-[#ad5ee1] to-[#ef4444] drop-shadow-[0_0_18px_rgba(59,130,246,0.35)]">
-            BeatNinja VS
-        </h1>
-
-        <p class="text-sm sm:text-base text-gray-300 leading-relaxed">
-            BeatNinja VS is currently unavailable on mobile devices, (don't worry, I'm just still figuring out how to make it playable...) check back in a bit!
-        </p>
-    </main>
-
+    <audio id="backgroundMusic" loop playsinline></audio>
+    <script src="config.js"></script>
+    <script type="module" src="js/m-main.js?v=1"></script>
 </body>
+
 </html>
