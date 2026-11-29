@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="styles.css?v=4">
+    <link rel="stylesheet" type="text/css" href="styles.css?v=6">
 </head>
 
 <body class="bg-slate-950 text-white select-none">
@@ -246,13 +246,6 @@
         <div id="startMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 bg-slate-950/75">
             <div id="startMenuCard"
                 class="menu-card p-6 sm:p-10 text-center w-full max-w-2xl transition-shadow duration-75">
-                <div class="flex justify-start items-center mb-4">
-                    <span id="connectionPill"
-                        class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-slate-800 border border-white/10 text-gray-300">
-                        Connecting...
-                    </span>
-                </div>
-
                 <div class="flex flex-col items-center mb-3">
                     <h1 id="menuTitle"
                         class="menu-viz-title text-5xl sm:text-7xl font-black tracking-tight inline-flex items-baseline justify-center"
@@ -302,7 +295,7 @@
                     <div><span class="text-pink-400 font-bold">Hearts:</span> +1 Life</div>
                     <div><span class="text-red-400 font-bold">Sabotage:</span> Sends charged bombs</div>
                 </div>
-                <p class="mt-4 text-[11px] text-gray-500 font-medium tracking-wide">Made by cmoneon - V1.3</p>
+                <p class="mt-4 text-[11px] text-gray-500 font-medium tracking-wide">Made by cmoneon - V1.3.1</p>
             </div>
         </div>
 
@@ -333,12 +326,12 @@
 
                 <!-- Custom BeatSaver Map Importer (Solo Exclusive) -->
                 <div id="customMapDropzone"
-                    class="mb-4 shrink-0 rounded-2xl border-2 border-dashed border-cyan-500/35 hover:border-cyan-400/75 bg-slate-900/70 hover:bg-slate-900/90 px-4 py-3 transition-all cursor-pointer">
+                    class="mb-4 shrink-0 rounded-2xl border-2 border-dashed border-blue-500/35 hover:border-blue-400 bg-slate-900/70 hover:bg-slate-900/90 px-4 py-3 transition-all cursor-pointer">
                     <input id="customZipInput" type="file" accept=".zip,application/zip" multiple class="hidden">
                     <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5">
                         <div class="flex items-center gap-3 text-left min-w-0">
                             <div
-                                class="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-center shrink-0 text-cyan-300">
+                                class="w-9 h-9 rounded-xl bg-blue-500/15 border border-blue-400/30 flex items-center justify-center shrink-0 text-blue-400">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                         d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12">
@@ -347,9 +340,9 @@
                             </div>
                             <div class="min-w-0">
                                 <div class="flex items-center gap-2">
-                                    <span class="text-sm font-extrabold text-cyan-300">Import BeatSaber Map</span>
+                                    <span class="text-sm font-extrabold text-blue-400">Import BeatSaber Map</span>
                                     <span
-                                        class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-400/25 font-bold uppercase">BETA</span>
+                                        class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-300 border border-blue-400/25 font-bold uppercase">BETA</span>
                                 </div>
                                 <p class="text-[11px] text-gray-400 truncate">Drop a Beat Saber map .zip here or browse
                                 </p>
@@ -361,7 +354,7 @@
                                 Find Maps
                             </a>
                             <button id="customZipBrowseBtn" type="button"
-                                class="px-3.5 py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-200 text-xs font-extrabold transition shrink-0">
+                                class="px-3.5 py-1.5 rounded-xl bg-blue-500/20 hover:bg-blue-500/30 border border-blue-400/40 text-blue-300 text-xs font-extrabold transition shrink-0">
                                 Upload .zip
                             </button>
                         </div>
@@ -574,10 +567,10 @@
         <!-- ==================== CUSTOM MAP OPTIONS MODAL ==================== -->
         <div id="customMapOptionsModal"
             class="absolute inset-0 flex justify-center items-center hidden bg-black/70 backdrop-blur-sm z-40 p-4">
-            <div class="menu-card p-6 sm:p-7 w-full max-w-md border border-cyan-500/30 shadow-[0_0_40px_rgba(34,211,238,0.14)]">
+            <div class="menu-card p-6 sm:p-7 w-full max-w-md border border-blue-500/35 shadow-[0_0_40px_rgba(59,130,246,0.16)]">
                 <div class="flex items-start justify-between gap-3 mb-4">
                     <div class="min-w-0 text-left">
-                        <p class="text-[10px] font-extrabold uppercase tracking-widest text-cyan-300/90 mb-0.5">Map Options</p>
+                        <p class="text-[10px] font-extrabold uppercase tracking-widest text-blue-400 mb-0.5">Map Options</p>
                         <h3 id="customMapOptionsTitle" class="text-xl font-black text-white truncate">Custom Map</h3>
                         <p id="customMapOptionsSubtitle" class="text-xs text-gray-400 truncate"></p>
                     </div>
@@ -592,7 +585,7 @@
 
                 <!-- Live chart preview stats -->
                 <div id="customMapOptionsStats"
-                    class="flex items-center justify-center gap-4 px-3 py-2 mb-5 rounded-xl bg-slate-900/80 border border-white/10 text-xs font-mono text-gray-300">
+                    class="flex items-center justify-center px-3 py-2 mb-5 rounded-xl bg-slate-900/80 border border-white/10 text-[11px] sm:text-xs font-mono text-gray-300 whitespace-nowrap overflow-x-auto">
                 </div>
 
                 <!-- Sliders -->
@@ -600,7 +593,7 @@
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-1.5">
                             <label for="customNoteDensitySlider" class="text-sm font-bold text-gray-100">Note Amount</label>
-                            <span id="customNoteDensityValue" class="text-xs font-mono font-bold text-cyan-300">100% · Default</span>
+                            <span id="customNoteDensityValue" class="text-xs font-mono font-bold text-blue-400">100% · Default</span>
                         </div>
                         <input id="customNoteDensitySlider" type="range" min="25" max="250" step="5" value="100"
                             class="custom-slider">
@@ -617,7 +610,7 @@
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-1.5">
                             <label for="customDiagonalSlider" class="text-sm font-bold text-gray-100">Diagonal Blocks</label>
-                            <span id="customDiagonalValue" class="text-xs font-mono font-bold text-cyan-300">50% Any-Way</span>
+                            <span id="customDiagonalValue" class="text-xs font-mono font-bold text-blue-400">50% Any-Way</span>
                         </div>
                         <input id="customDiagonalSlider" type="range" min="0" max="100" step="5" value="50"
                             class="custom-slider">
@@ -634,7 +627,7 @@
                         Reset
                     </button>
                     <button id="customMapOptionsDoneBtn" type="button"
-                        class="flex-1 py-2.5 px-6 rounded-full bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-base transition">
+                        class="flex-1 py-2.5 px-6 rounded-full bg-blue-500 hover:bg-blue-400 text-white font-black text-base transition">
                         Done
                     </button>
                 </div>
@@ -759,11 +752,44 @@
             </div>
         </div>
 
+        <!-- ==================== PATCH NOTES WIDGET ==================== -->
+        <div id="patchNotesWidget" class="fixed bottom-5 right-5 z-[35]">
+            <div id="patchNotesPopup"
+                class="hidden absolute bottom-14 right-0 w-72 sm:w-80 menu-card p-4 border border-blue-500/35 shadow-[0_12px_36px_rgba(0,0,0,0.6)] text-left">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-blue-400">Update Notes</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30 font-bold">V1.3.1</span>
+                    </div>
+                    <button id="patchNotesCloseBtn" type="button"
+                        class="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-slate-800 transition"
+                        aria-label="Close update notes">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">
+                    Added custom song tuning and update notes, as well as cleaning up old files and general prettying up.
+                </p>
+            </div>
+
+            <button id="patchNotesBtn" type="button"
+                class="w-11 h-11 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-blue-500/35 hover:border-blue-400 text-blue-400 hover:text-blue-300 shadow-[0_6px_20px_rgba(0,0,0,0.45)] flex items-center justify-center transition transform hover:scale-105 active:scale-95"
+                title="Update Notes" aria-label="Update Notes" aria-expanded="false">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z">
+                    </path>
+                </svg>
+            </button>
+        </div>
+
     </div>
 
     <audio id="backgroundMusic" loop></audio>
     <script src="config.js"></script>
-    <script type="module" src="js/main.js?v=5"></script>
+    <script type="module" src="js/main.js?v=7"></script>
 </body>
 
 </html>
