@@ -1,8 +1,10 @@
-import { AudioController } from './audio.js';
-import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js';
-import { NetworkClient } from './network.js';
-import { TRACKS, getTrackById } from './beatmaps.js';
+import { AudioController } from './audio.js?v=5';
+import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=5';
+import { NetworkClient } from './network.js?v=5';
+import { TRACKS, getTrackById } from './beatmaps.js?v=5';
 import {
+    DEFAULT_CUSTOM_MAP_OPTIONS,
+    normalizeCustomMapOptions,
     parseBeatSaverZip,
     buildPlayableCustomTrack,
     formatDifficultyLabel,
@@ -11,7 +13,7 @@ import {
     deleteCustomMap,
     hydrateCustomMap,
     revokeCustomMapUrls
-} from './beatsaber.js';
+} from './beatsaber.js?v=5';
 
 // ==================== DOM REFERENCES ====================
 const soloView = document.getElementById('soloView');
@@ -70,6 +72,18 @@ const customZipInput = document.getElementById('customZipInput');
 const customZipBrowseBtn = document.getElementById('customZipBrowseBtn');
 const findBeatSaverBtn = document.getElementById('findBeatSaverBtn');
 const customImportStatus = document.getElementById('customImportStatus');
+const customMapOptionsModal = document.getElementById('customMapOptionsModal');
+const customMapOptionsTitle = document.getElementById('customMapOptionsTitle');
+const customMapOptionsSubtitle = document.getElementById('customMapOptionsSubtitle');
+const customMapOptionsStats = document.getElementById('customMapOptionsStats');
+const customMapOptionsCloseX = document.getElementById('customMapOptionsCloseX');
+const customMapOptionsDoneBtn = document.getElementById('customMapOptionsDoneBtn');
+const customMapLegacyHint = document.getElementById('customMapLegacyHint');
+const customNoteDensitySlider = document.getElementById('customNoteDensitySlider');
+const customNoteDensityValue = document.getElementById('customNoteDensityValue');
+const customDiagonalSlider = document.getElementById('customDiagonalSlider');
+const customDiagonalValue = document.getElementById('customDiagonalValue');
+const customMapResetBtn = document.getElementById('customMapResetBtn');
 
 const lobbyMenu = document.getElementById('lobbyMenu');
 const lobbyBackBtn = document.getElementById('lobbyBackBtn');
@@ -168,6 +182,106 @@ let previewingTrackId = null;
 let soloCountdownTimer = null;
 let customMaps = [];
 let customImportStatusTimer = null;
+let editingCustomMapId = null;
+
+function getCustomMapOptions(customMap) {
+    const norm = normalizeCustomMapOptions(customMap?.customOptions || DEFAULT_CUSTOM_MAP_OPTIONS);
+    return {
+        noteDensity: norm.noteDensity,
+        diagonalAnyPct: norm.diagonalAnyPct ?? DEFAULT_CUSTOM_MAP_OPTIONS.diagonalAnyPct
+    };
+}
+
+function isCustomMapCustomized(customMap) {
+    const opts = getCustomMapOptions(customMap);
+    return (
+        opts.noteDensity !== DEFAULT_CUSTOM_MAP_OPTIONS.noteDensity ||
+        opts.diagonalAnyPct !== DEFAULT_CUSTOM_MAP_OPTIONS.diagonalAnyPct
+    );
+}
+
+function formatNoteDensityLabel(pct) {
+    if (pct <= 40) return `${pct}% · Chill`;
+    if (pct < 90) return `${pct}% · Fewer`;
+    if (pct <= 110) return `${pct}% · Default`;
+    if (pct < 160) return `${pct}% · Dense`;
+    return `${pct}% · Intense`;
+}
+
+function formatDiagonalLabel(pct) {
+    if (pct <= 0) return 'All Single-Dir';
+    if (pct >= 100) return 'All Any-Way';
+    return `${pct}% Any-Way`;
+}
+
+function getEditingCustomMap() {
+    if (!editingCustomMapId) return null;
+    return customMaps.find(m => m.id === editingCustomMapId) || null;
+}
+
+function renderCustomMapOptionsModal() {
+    const customMap = getEditingCustomMap();
+    if (!customMap || !customMapOptionsModal) return;
+
+    const opts = getCustomMapOptions(customMap);
+    const activeDiff = customMap.difficulties.find(d => d.key === customMap.selectedDifficultyKey) || customMap.difficulties[0];
+    const playable = buildPlayableCustomTrack(customMap, null, opts);
+    const hasRawNotes = Array.isArray(activeDiff?.rawNotes) && activeDiff.rawNotes.length > 0;
+
+    if (customMapOptionsTitle) {
+        customMapOptionsTitle.textContent = customMap.title;
+    }
+    if (customMapOptionsSubtitle) {
+        const diffLabel = formatDifficultyLabel(activeDiff?.difficulty || 'Expert');
+        customMapOptionsSubtitle.textContent = `${customMap.artist} · ${diffLabel}`;
+    }
+    if (customMapOptionsStats) {
+        customMapOptionsStats.innerHTML = `
+            <span>🎵 ${customMap.bpm} BPM</span>
+            <span class="text-cyan-300 font-bold">⬆⬇ ${playable.noteCount}</span>
+            <span>❤️ ${playable.heartCount}</span>
+            <span>💣 ${playable.bombCount}</span>
+        `;
+    }
+    if (customNoteDensitySlider) {
+        customNoteDensitySlider.value = String(opts.noteDensity);
+    }
+    if (customNoteDensityValue) {
+        customNoteDensityValue.textContent = formatNoteDensityLabel(opts.noteDensity);
+    }
+    if (customDiagonalSlider) {
+        customDiagonalSlider.value = String(opts.diagonalAnyPct);
+    }
+    if (customDiagonalValue) {
+        customDiagonalValue.textContent = formatDiagonalLabel(opts.diagonalAnyPct);
+    }
+    if (customMapLegacyHint) {
+        customMapLegacyHint.classList.toggle('hidden', hasRawNotes || opts.noteDensity <= 100);
+    }
+    if (customMapResetBtn) {
+        const customized = isCustomMapCustomized(customMap);
+        customMapResetBtn.disabled = !customized;
+        customMapResetBtn.classList.toggle('opacity-45', !customized);
+        customMapResetBtn.classList.toggle('cursor-not-allowed', !customized);
+    }
+}
+
+function openCustomMapOptionsModal(customMap) {
+    if (!customMap || !customMapOptionsModal) return;
+    editingCustomMapId = customMap.id;
+    renderCustomMapOptionsModal();
+    customMapOptionsModal.classList.remove('hidden');
+}
+
+function closeCustomMapOptionsModal() {
+    if (!customMapOptionsModal || customMapOptionsModal.classList.contains('hidden')) return;
+    const customMap = getEditingCustomMap();
+    if (customMap) {
+        saveCustomMap(customMap);
+    }
+    editingCustomMapId = null;
+    customMapOptionsModal.classList.add('hidden');
+}
 let pendingRoomFromUrl = new URLSearchParams(window.location.search).get('room');
 let stateSyncTimer = null;
 let lastFrameTime = performance.now();
@@ -380,6 +494,10 @@ function showScreen(screen) {
     versusResultMenu.classList.add('hidden');
     pauseMenu.classList.add('hidden');
     pauseMenu.classList.remove('flex');
+    if (customMapOptionsModal) {
+        customMapOptionsModal.classList.add('hidden');
+    }
+    editingCustomMapId = null;
     countdownOverlay.classList.add('hidden');
 
     if (screen === 'start') {
@@ -440,7 +558,9 @@ function appendTrackSectionHeader(titleText, subtitleText = '') {
 }
 
 function renderCustomMapCard(customMap) {
-    const playable = buildPlayableCustomTrack(customMap);
+    const mapOpts = getCustomMapOptions(customMap);
+    const customized = isCustomMapCustomized(customMap);
+    const playable = buildPlayableCustomTrack(customMap, null, mapOpts);
     const activeDiff = customMap.difficulties.find(d => d.key === customMap.selectedDifficultyKey) || customMap.difficulties[0];
     const best = getTrackHighScore(playable.id);
     const isPreviewing = previewingTrackId === customMap.id;
@@ -509,13 +629,28 @@ function renderCustomMapCard(customMap) {
                 <span>❤️ ${playable.heartCount}</span>
                 <span>💣 ${playable.bombCount}</span>
             </div>
-            <button type="button" class="preview-track-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
-                isPreviewing
-                    ? 'bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.45)]'
-                    : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10'
-            }">
-                ${isPreviewing ? '⏹ Stop' : '▶ Preview'}
-            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" class="custom-options-btn p-1.5 rounded-lg transition shrink-0 ${
+                    customized
+                        ? 'bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-400/40'
+                        : 'bg-slate-800 hover:bg-slate-700 text-gray-300 hover:text-cyan-300 border border-white/10'
+                }" title="Map Options (${mapOpts.noteDensity}% notes · ${formatDiagonalLabel(mapOpts.diagonalAnyPct)})">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+                        </path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                    </svg>
+                </button>
+                <button type="button" class="preview-track-btn px-2.5 py-1 rounded-lg text-[11px] font-bold transition shrink-0 ${
+                    isPreviewing
+                        ? 'bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.45)]'
+                        : 'bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-white/10'
+                }">
+                    ${isPreviewing ? '⏹ Stop' : '▶ Preview'}
+                </button>
+            </div>
         </div>
         <div class="mt-2.5 h-0.5 rounded-full" style="background:${playable.accent}; opacity:${isPreviewing ? 0.95 : 0.55}"></div>
     `;
@@ -545,6 +680,14 @@ function renderCustomMapCard(customMap) {
         showCustomImportStatus(`Removed "${customMap.title}".`, 'info', 3000);
     });
 
+    const optionsBtn = card.querySelector('.custom-options-btn');
+    if (optionsBtn) {
+        optionsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openCustomMapOptionsModal(customMap);
+        });
+    }
+
     const previewBtn = card.querySelector('.preview-track-btn');
     previewBtn.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -563,7 +706,7 @@ function renderCustomMapCard(customMap) {
         previewingTrackId = null;
         audio.ensureContext();
         audio.stopMenuMusic();
-        const trackToPlay = buildPlayableCustomTrack(customMap);
+        const trackToPlay = buildPlayableCustomTrack(customMap, null, getCustomMapOptions(customMap));
         currentSoloTrack = trackToPlay;
         startSolo(trackToPlay);
     };
@@ -580,6 +723,7 @@ function renderCustomMapCard(customMap) {
 }
 
 function buildSoloTrackList() {
+    const prevScrollTop = soloTrackList.scrollTop;
     soloTrackList.innerHTML = '';
 
     if (customMaps.length > 0) {
@@ -662,6 +806,7 @@ function buildSoloTrackList() {
 
         soloTrackList.appendChild(card);
     });
+    soloTrackList.scrollTop = prevScrollTop;
 }
 
 // ==================== GAME BOARDS ====================
@@ -1452,6 +1597,78 @@ if (customMapDropzone && customZipInput) {
         }
     });
 }
+
+if (customNoteDensitySlider) {
+    const applyDensity = (persist) => {
+        const customMap = getEditingCustomMap();
+        if (!customMap) return;
+        const current = getCustomMapOptions(customMap);
+        const norm = normalizeCustomMapOptions({
+            noteDensity: Number(customNoteDensitySlider.value),
+            diagonalAnyPct: current.diagonalAnyPct
+        });
+        customMap.customOptions = {
+            noteDensity: norm.noteDensity,
+            diagonalAnyPct: norm.diagonalAnyPct ?? DEFAULT_CUSTOM_MAP_OPTIONS.diagonalAnyPct
+        };
+        if (persist) saveCustomMap(customMap);
+        renderCustomMapOptionsModal();
+        buildSoloTrackList();
+    };
+    customNoteDensitySlider.addEventListener('input', () => applyDensity(false));
+    customNoteDensitySlider.addEventListener('change', () => applyDensity(true));
+}
+
+if (customDiagonalSlider) {
+    const applyDiagonal = (persist) => {
+        const customMap = getEditingCustomMap();
+        if (!customMap) return;
+        const current = getCustomMapOptions(customMap);
+        const norm = normalizeCustomMapOptions({
+            noteDensity: current.noteDensity,
+            diagonalAnyPct: Number(customDiagonalSlider.value)
+        });
+        customMap.customOptions = {
+            noteDensity: norm.noteDensity,
+            diagonalAnyPct: norm.diagonalAnyPct ?? DEFAULT_CUSTOM_MAP_OPTIONS.diagonalAnyPct
+        };
+        if (persist) saveCustomMap(customMap);
+        renderCustomMapOptionsModal();
+        buildSoloTrackList();
+    };
+    customDiagonalSlider.addEventListener('input', () => applyDiagonal(false));
+    customDiagonalSlider.addEventListener('change', () => applyDiagonal(true));
+}
+
+if (customMapResetBtn) {
+    customMapResetBtn.addEventListener('click', () => {
+        const customMap = getEditingCustomMap();
+        if (!customMap) return;
+        customMap.customOptions = { ...DEFAULT_CUSTOM_MAP_OPTIONS };
+        saveCustomMap(customMap);
+        renderCustomMapOptionsModal();
+        buildSoloTrackList();
+    });
+}
+
+if (customMapOptionsDoneBtn) {
+    customMapOptionsDoneBtn.addEventListener('click', closeCustomMapOptionsModal);
+}
+if (customMapOptionsCloseX) {
+    customMapOptionsCloseX.addEventListener('click', closeCustomMapOptionsModal);
+}
+if (customMapOptionsModal) {
+    customMapOptionsModal.addEventListener('click', (e) => {
+        if (e.target === customMapOptionsModal) {
+            closeCustomMapOptionsModal();
+        }
+    });
+}
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && customMapOptionsModal && !customMapOptionsModal.classList.contains('hidden')) {
+        closeCustomMapOptionsModal();
+    }
+});
 
 versusModeBtn.addEventListener('click', () => {
     audio.ensureContext();

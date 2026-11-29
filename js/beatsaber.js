@@ -329,23 +329,54 @@ function getDiagonalAnyRate(difficulty = 'Expert') {
     return DIFFICULTY_DIAGONAL_ANY_RATE[normalized] ?? DIFFICULTY_DIAGONAL_ANY_RATE.Expert;
 }
 
+export const DEFAULT_CUSTOM_MAP_OPTIONS = {
+    noteDensity: 100,    // 25..250 (% of default pacing)
+    diagonalAnyPct: 50   // 0..100 (% of diagonals converted to 'any'; 0 = all single-direction, 100 = all any-way)
+};
+
+export function normalizeCustomMapOptions(options = {}) {
+    const rawDensity = Number(options?.noteDensity);
+    const noteDensity = Number.isFinite(rawDensity)
+        ? Math.max(25, Math.min(250, Math.round(rawDensity)))
+        : DEFAULT_CUSTOM_MAP_OPTIONS.noteDensity;
+
+    const rawDiagPct = options?.diagonalAnyPct !== undefined
+        ? Number(options.diagonalAnyPct)
+        : (options?.diagonalAnyRate !== undefined ? Number(options.diagonalAnyRate) * 100 : NaN);
+    const diagonalAnyPct = Number.isFinite(rawDiagPct)
+        ? Math.max(0, Math.min(100, Math.round(rawDiagPct)))
+        : null;
+
+    return {
+        noteDensity,
+        diagonalAnyPct,
+        diagonalAnyRate: diagonalAnyPct === null ? null : diagonalAnyPct / 100
+    };
+}
+
 /**
  * Normalizes a custom note list for comfortable 2D mouse play:
  * 1. Collapses simultaneous multi-note beats / 2-saber chords into 1 ergonomic block.
- * 2. Enforces a difficulty-scaled global pacing gap across all lanes so fast VR streams
- *    never flood the screen with impossible simultaneous blocks.
- * 3. Converts Beat Saber diagonals by difficulty ratio (Easy/Normal 100% any-way,
- *    Hard 70%, Expert 40%, Expert+ 10%), turning remaining diagonals into one of their
- *    two cardinal component arrows (e.g. down-left -> down or left).
+ * 2. Enforces a difficulty-scaled global pacing gap across all lanes (adjusted by user noteDensity)
+ *    so fast VR streams stay rhythmic and mouse-playable.
+ * 3. Converts Beat Saber diagonals using user diagonalAnyRate (or difficulty default), turning
+ *    remaining diagonals into one of their two cardinal component arrows (e.g. down-left -> down or left).
  * 4. Breaks up repetitive same-direction streaks with opposite flips.
  * 5. Drops bombs that would collide too closely with kept notes.
  */
-export function sanitizeCustomNotes(notes, difficulty = 'Expert') {
+export function sanitizeCustomNotes(notes, difficulty = 'Expert', options = {}) {
     if (!Array.isArray(notes) || notes.length === 0) return [];
 
-    const minGlobalGap = getMinGlobalGapSec(difficulty);
-    const minSameLaneGap = Math.max(MIN_SAME_LANE_GAP_SEC, minGlobalGap);
-    const diagonalAnyRate = getDiagonalAnyRate(difficulty);
+    const normalizedOpts = normalizeCustomMapOptions(options);
+    const densityScale = normalizedOpts.noteDensity / 100;
+    const baseGlobalGap = getMinGlobalGapSec(difficulty);
+    const minGlobalGap = Math.max(0.14, baseGlobalGap / densityScale);
+    const minSameLaneGap = densityScale > 1
+        ? Math.max(0.30, MIN_SAME_LANE_GAP_SEC / densityScale, minGlobalGap)
+        : Math.max(MIN_SAME_LANE_GAP_SEC, minGlobalGap);
+    const diagonalAnyRate = normalizedOpts.diagonalAnyRate !== null
+        ? normalizedOpts.diagonalAnyRate
+        : getDiagonalAnyRate(difficulty);
 
     const sorted = notes
         .map(n => {
@@ -469,8 +500,12 @@ export function sanitizeCustomNotes(notes, difficulty = 'Expert') {
     // Pass 2: keep bombs only when clearly separated from playable notes and other bombs
     const keptBombs = [];
     let lastBombGlobalT = -Infinity;
-    const bombClearanceSameLane = Math.max(0.55, minGlobalGap);
-    const bombClearanceAnyLane = 0.28;
+    const bombClearanceSameLane = densityScale > 1
+        ? Math.max(0.38, minSameLaneGap + 0.08)
+        : Math.max(0.55, minGlobalGap);
+    const bombClearanceAnyLane = densityScale > 1
+        ? Math.max(0.16, 0.28 / densityScale)
+        : 0.28;
 
     for (const n of sorted) {
         if (n.type !== 'bomb') continue;
@@ -577,7 +612,7 @@ export function applyHeartNotes(notes) {
  * Vertical stacks in the same column at the same beat are compressed into a single block,
  * and spaced notes are converted into life-gain heart notes.
  */
-export function convertBeatSaberChart(chartJson, baseBpm, songTimeOffset = 0, difficulty = 'Expert') {
+export function convertBeatSaberChart(chartJson, baseBpm, songTimeOffset = 0, difficulty = 'Expert', options = {}) {
     const rawColorNotes = [];
     const rawBombNotes = [];
     let bpmEvents = [];
@@ -585,35 +620,45 @@ export function convertBeatSaberChart(chartJson, baseBpm, songTimeOffset = 0, di
     const v3OrV4Version = typeof chartJson.version === 'string' ? chartJson.version : '';
 
     if (v3OrV4Version.startsWith('4.') && Array.isArray(chartJson.colorNotesData)) {
-        // Beat Saber v4 format
+        // Beat Saber v4 format (omitted numeric fields default to 0)
         const noteMeta = chartJson.colorNotesData || [];
         for (const n of chartJson.colorNotes || []) {
-            const d = noteMeta[n.i];
+            const d = noteMeta[n.i ?? 0];
             if (!d) continue;
-            rawColorNotes.push({ b: n.b, x: d.x, y: d.y ?? 0, c: d.c ?? 1, d: d.d ?? 8 });
+            rawColorNotes.push({
+                b: n.b ?? 0,
+                x: d.x ?? 0,
+                y: d.y ?? 0,
+                c: d.c ?? 0,
+                d: d.d ?? 0
+            });
         }
         const bombMeta = chartJson.bombNotesData || [];
         for (const bm of chartJson.bombNotes || []) {
-            const d = bombMeta[bm.i];
+            const d = bombMeta[bm.i ?? 0];
             if (!d) continue;
-            rawBombNotes.push({ b: bm.b, x: d.x, y: d.y ?? 0 });
+            rawBombNotes.push({
+                b: bm.b ?? 0,
+                x: d.x ?? 0,
+                y: d.y ?? 0
+            });
         }
     } else if (Array.isArray(chartJson.colorNotes) || v3OrV4Version.startsWith('3.')) {
-        // Beat Saber v3 format (e.g. 3.0.0 - 3.3.0)
+        // Beat Saber v3 format (e.g. 3.0.0 - 3.3.0; omitted numeric fields default to 0)
         bpmEvents = chartJson.bpmEvents || [];
         for (const n of chartJson.colorNotes || []) {
             rawColorNotes.push({
-                b: n.b,
-                x: n.x,
+                b: n.b ?? 0,
+                x: n.x ?? 0,
                 y: n.y ?? 0,
-                c: n.c ?? 1,
-                d: n.d ?? 8
+                c: n.c ?? 0,
+                d: n.d ?? 0
             });
         }
         for (const bm of chartJson.bombNotes || []) {
             rawBombNotes.push({
-                b: bm.b,
-                x: bm.x,
+                b: bm.b ?? 0,
+                x: bm.x ?? 0,
                 y: bm.y ?? 0
             });
         }
@@ -714,7 +759,7 @@ export function convertBeatSaberChart(chartJson, baseBpm, songTimeOffset = 0, di
 
     notes.sort((a, b) => (a.t - b.t) || (a.lane - b.lane));
 
-    const spacedNotes = sanitizeCustomNotes(notes, difficulty);
+    const spacedNotes = sanitizeCustomNotes(notes, difficulty, options);
     const finalNotes = applyHeartNotes(spacedNotes);
     const noteCount = finalNotes.filter(n => n.type === 'normal').length;
     const bombCount = finalNotes.filter(n => n.type === 'bomb').length;
@@ -722,6 +767,7 @@ export function convertBeatSaberChart(chartJson, baseBpm, songTimeOffset = 0, di
     const lastNoteTime = finalNotes.length > 0 ? finalNotes[finalNotes.length - 1].t : 0;
 
     return {
+        rawNotes: notes,
         notes: finalNotes,
         noteCount,
         bombCount,
@@ -890,6 +936,7 @@ export async function parseBeatSaverZip(file) {
             heartCount: converted.heartCount,
             compressedStacks: converted.compressedStacks,
             lastNoteTime: converted.lastNoteTime,
+            rawNotes: converted.rawNotes,
             notes: converted.notes
         });
     }
@@ -924,6 +971,7 @@ export async function parseBeatSaverZip(file) {
         coverBlob,
         difficulties: parsedDifficulties,
         selectedDifficultyKey: parsedDifficulties[0].key,
+        customOptions: { ...DEFAULT_CUSTOM_MAP_OPTIONS },
         addedAt: Date.now()
     };
 }
@@ -932,13 +980,17 @@ export async function parseBeatSaverZip(file) {
  * Converts a hydrated custom map (with audioUrl / coverUrl) into the exact track object
  * expected by BeatNinjaBoard and AudioController.
  */
-export function buildPlayableCustomTrack(customMap, difficultyKey = null) {
+export function buildPlayableCustomTrack(customMap, difficultyKey = null, options = null) {
     const chosenKey = difficultyKey || customMap.selectedDifficultyKey;
     const diff = customMap.difficulties.find(d => d.key === chosenKey) || customMap.difficulties[0];
+    const effectiveOptions = options || customMap.customOptions || DEFAULT_CUSTOM_MAP_OPTIONS;
 
-    // Ensure maps already saved in IndexedDB get diagonal->dot conversion,
-    // global mouse-playable pacing, and life-gain heart notes automatically on load.
-    const notesWithHearts = applyHeartNotes(sanitizeCustomNotes(diff.notes, diff.difficulty));
+    // Prefer full pre-filtered rawNotes so the player can freely scale density up or down
+    // and adjust diagonal block conversion live without re-importing.
+    const sourceNotes = Array.isArray(diff.rawNotes) && diff.rawNotes.length > 0
+        ? diff.rawNotes
+        : diff.notes;
+    const notesWithHearts = applyHeartNotes(sanitizeCustomNotes(sourceNotes, diff.difficulty, effectiveOptions));
     const noteCount = notesWithHearts.filter(n => n.type === 'normal').length;
     const bombCount = notesWithHearts.filter(n => n.type === 'bomb').length;
     const heartCount = notesWithHearts.filter(n => n.type === 'heart').length;
