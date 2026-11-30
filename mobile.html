@@ -17,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="m-styles.css?v=3">
+    <link rel="stylesheet" type="text/css" href="m-styles.css?v=4">
 </head>
 
 <body class="bg-slate-950 text-white select-none">
@@ -622,7 +622,7 @@
 
         <!-- ==================== PAUSE / SETTINGS MODAL ==================== -->
         <div id="pauseMenu" class="absolute inset-0 flex-col justify-center items-center hidden bg-black/65 z-40 p-4">
-            <div class="menu-card p-7 sm:p-10 text-center w-full max-w-md">
+            <div class="menu-card p-6 sm:p-10 text-center w-full max-w-md max-h-[92dvh] overflow-y-auto">
                 <h2 id="pauseTitle" class="text-4xl sm:text-5xl font-extrabold mb-6 text-blue-400">Paused</h2>
 
                 <div class="flex flex-col gap-3 mb-6">
@@ -659,6 +659,42 @@
                         <label for="pauseFullscreenSwitch"
                             class="toggle-bg block w-14 h-8 rounded-full bg-gray-600 cursor-pointer"></label>
                     </div>
+                </div>
+
+                <!-- Solo Block Colors (all Solo tracks) -->
+                <div id="blockColorsRow" class="px-2 mb-5 text-left">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-base text-gray-200 font-semibold">Block Colors</span>
+                        <button id="blockColorsResetBtn" type="button"
+                            class="hidden text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/10 text-blue-300 transition">
+                            Reset
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <label for="blockColorLeftInput"
+                            class="relative overflow-hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-white/10 active:border-white/25 cursor-pointer transition">
+                            <span class="text-xs font-bold text-gray-300">Block 1</span>
+                            <span id="blockColorLeftSwatch"
+                                class="w-6 h-6 rounded-md border border-white/25 shadow-inner shrink-0"
+                                style="background-color: #ef4444;"></span>
+                            <input id="blockColorLeftInput" type="color" value="#ef4444"
+                                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                aria-label="Block 1 Color">
+                        </label>
+                        <label for="blockColorRightInput"
+                            class="relative overflow-hidden flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/80 border border-white/10 active:border-white/25 cursor-pointer transition">
+                            <span class="text-xs font-bold text-gray-300">Block 2</span>
+                            <span id="blockColorRightSwatch"
+                                class="w-6 h-6 rounded-md border border-white/25 shadow-inner shrink-0"
+                                style="background-color: #3b82f6;"></span>
+                            <input id="blockColorRightInput" type="color" value="#3b82f6"
+                                class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                aria-label="Block 2 Color">
+                        </label>
+                    </div>
+                    <p id="blockColorsHint" class="text-[11px] text-gray-400 mt-1.5">
+                        Default (Beat Saber maps use level colors)
+                    </p>
                 </div>
 
                 <!-- SFX Toggle -->
@@ -837,7 +873,7 @@
 
     <audio id="backgroundMusic" loop playsinline></audio>
     <script src="config.js"></script>
-    <script type="module" src="js/m-main.js?v=3"></script>
+    <script type="module" src="js/m-main.js?v=4"></script>
     <script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" data-id="cmoneon" data-description="Support me on Buy me a coffee!" data-message="" data-color="#FF813F" data-position="left" data-x_margin="16" data-y_margin="16"></script>
 </body>
 
