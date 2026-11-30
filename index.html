@@ -20,7 +20,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700;800;900&display=swap"
         rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="styles.css?v=6">
+    <link rel="stylesheet" type="text/css" href="styles.css?v=18">
 </head>
 
 <body class="bg-slate-950 text-white select-none">
@@ -28,45 +28,48 @@
     <div id="appContainer" class="relative w-full h-screen overflow-hidden">
 
         <!-- ==================== SOLO VIEW ==================== -->
-        <div id="soloView" class="relative w-full h-full">
-            <canvas id="soloCanvas" class="w-full h-full"></canvas>
+        <div id="soloView" class="relative z-10 w-full h-full flex items-stretch justify-center bg-transparent">
+            <div id="soloStageFrame" class="relative h-full inline-flex items-stretch justify-center hidden">
+                <canvas id="soloCanvas"
+                    class="h-full border-x-2 border-blue-500/35 shadow-[0_0_50px_rgba(59,130,246,0.18)]"></canvas>
 
-            <div id="soloHud"
-                class="absolute top-0 left-0 right-0 p-4 sm:p-6 flex flex-col items-center pointer-events-none hidden">
-                <div id="soloLifeBar" class="w-full max-w-xs md:max-w-sm h-3 flex gap-1.5 mb-3">
-                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
-                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
-                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
-                    <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
-                </div>
+                <div id="soloHud"
+                    class="absolute top-0 left-0 right-0 p-4 flex flex-col items-center pointer-events-none hidden">
+                    <div id="soloLifeBar" class="w-full max-w-xs h-3 flex gap-1.5 mb-3">
+                        <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                        <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                        <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                        <div class="life-segment h-full w-1/4 rounded bg-gray-600"></div>
+                    </div>
 
-                <div class="w-full flex justify-between items-center text-3xl sm:text-4xl font-bold">
-                    <div class="w-1/3 text-left flex items-center gap-3">
-                        <button id="soloPauseBtn"
-                            class="w-12 h-12 rounded-full bg-gray-800/70 hover:bg-gray-700/80 flex items-center justify-center transition-transform transform hover:scale-110 pointer-events-auto border border-white/10">
-                            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                            </svg>
-                        </button>
-                        <div class="hidden sm:flex flex-col text-xs leading-tight">
-                            <span id="soloTrackBadge" class="font-bold text-blue-400 truncate max-w-[160px]"></span>
-                            <span id="soloSpeedBadge" class="font-mono text-gray-400">1.0x Speed</span>
+                    <div class="w-full flex justify-between items-center text-3xl font-bold">
+                        <div class="w-1/3 text-left flex items-center gap-2.5 min-w-0">
+                            <button id="soloPauseBtn"
+                                class="w-11 h-11 rounded-full bg-gray-800/75 hover:bg-gray-700/85 flex items-center justify-center transition-transform transform hover:scale-110 pointer-events-auto border border-white/10 shrink-0">
+                                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                        d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                </svg>
+                            </button>
+                            <div class="hidden sm:flex flex-col text-xs leading-tight min-w-0">
+                                <span id="soloTrackBadge" class="font-bold text-blue-400 truncate max-w-[130px]"></span>
+                                <span id="soloSpeedBadge" class="font-mono text-gray-400">1.0x Speed</span>
+                            </div>
                         </div>
-                    </div>
-                    <div class="w-1/3 text-center hud-text">
-                        <span id="soloScore">0</span>
-                    </div>
-                    <div class="w-1/3 text-right hud-text">
-                        <span id="soloMultiplier"
-                            class="text-2xl sm:text-3xl font-bold text-gray-500 transition-colors duration-300">x1</span>
+                        <div class="w-1/3 text-center hud-text">
+                            <span id="soloScore">0</span>
+                        </div>
+                        <div class="w-1/3 text-right hud-text">
+                            <span id="soloMultiplier"
+                                class="text-2xl font-bold text-gray-500 transition-colors duration-300">x1</span>
+                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
         <!-- ==================== SPLIT-SCREEN VERSUS VIEW ==================== -->
-        <div id="versusView" class="relative w-full h-full hidden flex flex-col bg-slate-950">
+        <div id="versusView" class="relative z-[15] w-full h-full hidden flex flex-col bg-slate-950">
             <!-- Top Versus Status Bar -->
             <div
                 class="h-12 shrink-0 px-3 sm:px-6 bg-slate-900/90 border-b border-white/10 flex items-center justify-between z-10">
@@ -242,10 +245,16 @@
             </div>
         </div>
 
+        <!-- ==================== SHARED SHOW LIGHTS BACKDROP (MENUS & SOLO) ==================== -->
+        <div id="menuShowLightsBackdrop" class="pointer-events-none absolute inset-0 z-[5] bg-slate-950 overflow-hidden">
+            <canvas id="menuShowLightsCanvas" class="w-full h-full block"></canvas>
+        </div>
+        <div id="menuMorphShell" class="menu-card menu-morph-shell hidden" aria-hidden="true"></div>
+
         <!-- ==================== START MENU ==================== -->
-        <div id="startMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 bg-slate-950/75">
+        <div id="startMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30">
             <div id="startMenuCard"
-                class="menu-card p-6 sm:p-10 text-center w-full max-w-2xl transition-shadow duration-75">
+                class="relative z-10 menu-card p-6 sm:p-10 text-center w-full max-w-2xl transition-shadow duration-75">
                 <div class="flex flex-col items-center mb-3">
                     <h1 id="menuTitle"
                         class="menu-viz-title text-5xl sm:text-7xl font-black tracking-tight inline-flex items-baseline justify-center"
@@ -256,7 +265,7 @@
                 </div>
                 <p class="text-sm sm:text-base text-gray-300 mb-6">
                     Slice arrows in the right direction, dodge yellow bombs, and build combos!
-                    How To Play: Hold Left-Click while moving your mouse to slice!
+                    Move your mouse across blocks to slice!
                 </p>
 
                 <!-- Nickname Input -->
@@ -295,13 +304,13 @@
                     <div><span class="text-pink-400 font-bold">Hearts:</span> +1 Life</div>
                     <div><span class="text-red-400 font-bold">Sabotage:</span> Sends charged bombs</div>
                 </div>
-                <p class="mt-4 text-[11px] text-gray-500 font-medium tracking-wide">Made by cmoneon - V1.4</p>
+                <p class="mt-4 text-[11px] text-gray-500 font-medium tracking-wide">Made by cmoneon - V1.5</p>
             </div>
         </div>
 
         <!-- ==================== SOLO SONG SELECT ==================== -->
         <div id="soloSelectMenu"
-            class="absolute inset-0 flex justify-center items-center p-4 z-30 bg-slate-950/80 hidden">
+            class="absolute inset-0 flex justify-center items-center p-4 z-30 hidden">
             <div class="menu-card p-6 sm:p-8 w-full max-w-2xl max-h-[90vh] flex flex-col">
                 <div class="flex items-center justify-between mb-4 shrink-0">
                     <button id="soloSelectBackBtn"
@@ -367,7 +376,7 @@
         </div>
 
         <!-- ==================== ONLINE LOBBY ==================== -->
-        <div id="lobbyMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 bg-slate-950/80 hidden">
+        <div id="lobbyMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 hidden">
             <div class="menu-card p-6 sm:p-8 w-full max-w-xl">
                 <div class="flex items-center justify-between mb-5">
                     <button id="lobbyBackBtn"
@@ -455,7 +464,7 @@
         </div>
 
         <!-- ==================== ROOM STAGING SCREEN ==================== -->
-        <div id="roomMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 bg-slate-950/80 hidden">
+        <div id="roomMenu" class="absolute inset-0 flex justify-center items-center p-4 z-30 hidden">
             <div class="menu-card p-6 sm:p-8 w-full max-w-xl text-center">
                 <div class="flex items-center justify-between mb-4">
                     <button id="leaveRoomBtn"
@@ -481,13 +490,14 @@
 
                 <!-- Room Mode Selector (Host can toggle) -->
                 <div class="mb-5">
-                    <div class="inline-flex items-center gap-1.5 p-1 rounded-xl bg-slate-900/90 border border-white/10">
+                    <div id="roomModeSwitch" class="relative inline-flex items-center p-1 rounded-xl bg-slate-900/90 border border-white/10">
+                        <div id="roomModeThumb" class="room-mode-thumb" aria-hidden="true"></div>
                         <button id="roomModeQuickBtn" type="button"
-                            class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition bg-blue-500 text-white">
+                            class="relative z-10 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors duration-200 text-white">
                             Versus
                         </button>
                         <button id="roomModeInfiniteBtn" type="button"
-                            class="px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition text-gray-400 hover:text-white">
+                            class="relative z-10 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors duration-200 text-gray-400 hover:text-white">
                             Versus Infinite
                         </button>
                     </div>
@@ -654,17 +664,6 @@
                     </button>
                 </div>
 
-                <!-- Auto-Slice Toggle (Solo Only) -->
-                <div id="autoSliceRow" class="flex items-center justify-between px-2 mb-5">
-                    <label for="autoSliceSwitch" class="text-base text-gray-200 font-semibold">Auto-Slice
-                        (Hover)</label>
-                    <div class="relative">
-                        <input type="checkbox" id="autoSliceSwitch" class="hidden" />
-                        <label for="autoSliceSwitch"
-                            class="toggle-bg block w-14 h-8 rounded-full bg-gray-600 cursor-pointer"></label>
-                    </div>
-                </div>
-
                 <!-- SFX Toggle -->
                 <div class="flex items-center justify-between px-2 mb-5">
                     <label for="sfxSwitch" class="text-base text-gray-200 font-semibold">Sound Effects</label>
@@ -753,13 +752,13 @@
         </div>
 
         <!-- ==================== PATCH NOTES WIDGET ==================== -->
-        <div id="patchNotesWidget" class="fixed bottom-5 right-5 z-[35]">
+        <div id="patchNotesWidget" class="fixed bottom-5 right-5 z-[35] corner-btn-hidden">
             <div id="patchNotesPopup"
                 class="hidden absolute bottom-14 right-0 w-72 sm:w-80 menu-card p-4 border border-blue-500/35 shadow-[0_12px_36px_rgba(0,0,0,0.6)] text-left">
                 <div class="flex items-center justify-between gap-2 mb-2">
                     <div class="flex items-center gap-2">
                         <span class="text-xs font-extrabold uppercase tracking-wider text-blue-400">Update Notes</span>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30 font-bold">V1.4</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 border border-blue-400/30 font-bold">V1.5</span>
                     </div>
                     <button id="patchNotesCloseBtn" type="button"
                         class="p-1 rounded-lg text-gray-400 hover:text-white hover:bg-slate-800 transition"
@@ -770,7 +769,7 @@
                     </button>
                 </div>
                 <p class="text-xs sm:text-sm text-gray-200 leading-relaxed">
-                    Mobile Devices Now Supported!
+                    Changed desktop interactions to be more competitive with mobile players, as well as cleaning up the desktop site with new animations. (mobile site animations coming soon, i just gotta optimize them better)
                 </p>
             </div>
 
@@ -789,7 +788,8 @@
 
     <audio id="backgroundMusic" loop></audio>
     <script src="config.js"></script>
-    <script type="module" src="js/main.js?v=7"></script>
+    <script type="module" src="js/main.js?v=19"></script>
+    <script data-name="BMC-Widget" data-cfasync="false" src="https://cdnjs.buymeacoffee.com/1.0.0/widget.prod.min.js" data-id="cmoneon" data-description="Support me on Buy me a coffee!" data-message="" data-color="#FF813F" data-position="left" data-x_margin="20" data-y_margin="20"></script>
 </body>
 
 </html>

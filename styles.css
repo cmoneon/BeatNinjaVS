@@ -23,6 +23,87 @@ canvas {
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
 }
 
+/* Morphing glass card shell for smooth screen-to-screen menu transitions */
+.menu-morph-shell {
+    position: fixed;
+    z-index: 45;
+    pointer-events: none;
+    will-change: left, top, width, height, border-radius;
+    transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 0.28s ease,
+                border-color 0.28s ease,
+                box-shadow 0.28s ease;
+}
+
+.menu-card.menu-content-hidden > * {
+    opacity: 0 !important;
+    transform: translateY(6px) scale(0.985) !important;
+    transition: none !important;
+}
+
+.menu-card.menu-content-fade-out > * {
+    opacity: 0 !important;
+    transform: translateY(-5px) scale(0.985) !important;
+    transition: opacity 0.13s ease-in, transform 0.13s ease-in !important;
+}
+
+.menu-card.menu-content-fade-in > * {
+    opacity: 1 !important;
+    transform: translateY(0) scale(1) !important;
+    transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+                transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+@keyframes modal-backdrop-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes modal-card-in {
+    from { opacity: 0; transform: scale(0.95) translateY(8px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.modal-fade-in {
+    animation: modal-backdrop-in 0.16s ease-out forwards;
+}
+
+.modal-fade-in > .menu-card {
+    animation: modal-card-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes modal-backdrop-out {
+    from { opacity: 1; }
+    to   { opacity: 0; }
+}
+
+@keyframes modal-card-out {
+    from { opacity: 1; transform: scale(1) translateY(0); }
+    to   { opacity: 0; transform: scale(0.95) translateY(-6px); }
+}
+
+.modal-fade-out {
+    pointer-events: none !important;
+    animation: modal-backdrop-out 0.22s ease-out forwards;
+}
+
+.modal-fade-out > .menu-card {
+    animation: modal-card-out 0.22s ease-out forwards;
+}
+
+.solo-stage-fade-out {
+    opacity: 0 !important;
+    transition: opacity 0.18s ease-out !important;
+}
+
+.solo-hud-fade-in {
+    animation: modal-backdrop-in 0.22s ease-out forwards;
+}
+
 .versus-canvas {
     aspect-ratio: 3 / 4;
     width: auto;
@@ -222,4 +303,73 @@ input:checked + .toggle-bg {
     border-color: #f87171 !important;
     background-color: rgba(239, 68, 68, 0.18) !important;
     box-shadow: 0 0 18px rgba(239, 68, 68, 0.32) !important;
+}
+
+/* Buy Me a Coffee & Update Notes corner buttons — smooth fade in/out on Main Menu only */
+#bmc-wbtn {
+    width: 44px !important;
+    height: 44px !important;
+    border-radius: 9999px !important;
+    z-index: 35 !important;
+    transition: opacity 0.22s ease, transform 0.22s ease !important;
+}
+
+#bmc-wbtn img {
+    width: 24px !important;
+    height: 24px !important;
+}
+
+#bmc-wbtn svg {
+    width: 14px !important;
+    height: 14px !important;
+}
+
+#bmc-wbtn + div {
+    display: none !important;
+}
+
+#bmc-iframe {
+    transform-origin: left bottom !important;
+}
+
+@media (min-width: 480px) {
+    #bmc-iframe {
+        bottom: 74px !important;
+    }
+}
+
+body:not(.bmc-visible) #bmc-wbtn {
+    opacity: 0 !important;
+    transform: scale(0.88) !important;
+    pointer-events: none !important;
+}
+
+body:not(.bmc-visible) #bmc-iframe,
+body:not(.bmc-visible) #bmc-close-btn {
+    display: none !important;
+}
+
+#patchNotesWidget {
+    transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+#patchNotesWidget.corner-btn-hidden {
+    opacity: 0;
+    transform: scale(0.88);
+    pointer-events: none;
+}
+
+/* Sliding segmented switch thumb for Private Room game mode */
+.room-mode-thumb {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 4px;
+    border-radius: 0.5rem;
+    pointer-events: none;
+    will-change: transform, width;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 0.26s ease,
+                box-shadow 0.26s ease;
 }
