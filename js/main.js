@@ -1,7 +1,7 @@
-import { AudioController } from './audio.js?v=6';
-import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=6';
-import { NetworkClient } from './network.js?v=6';
-import { TRACKS, getTrackById } from './beatmaps.js?v=6';
+import { AudioController } from './audio.js?v=14';
+import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=14';
+import { NetworkClient } from './network.js?v=14';
+import { TRACKS, getTrackById } from './beatmaps.js?v=14';
 import {
     DEFAULT_CUSTOM_MAP_OPTIONS,
     normalizeCustomMapOptions,
@@ -13,10 +13,11 @@ import {
     deleteCustomMap,
     hydrateCustomMap,
     revokeCustomMapUrls
-} from './beatsaber.js?v=6';
+} from './beatsaber.js?v=14';
 
 // ==================== DOM REFERENCES ====================
 const soloView = document.getElementById('soloView');
+const soloStageFrame = document.getElementById('soloStageFrame');
 const soloCanvas = document.getElementById('soloCanvas');
 const soloHud = document.getElementById('soloHud');
 const soloLifeBar = document.getElementById('soloLifeBar');
@@ -56,6 +57,9 @@ const epilepsyAcceptBtn = document.getElementById('epilepsyAcceptBtn');
 
 const startMenu = document.getElementById('startMenu');
 const startMenuCard = document.getElementById('startMenuCard');
+const menuShowLightsBackdrop = document.getElementById('menuShowLightsBackdrop');
+const menuShowLightsCanvas = document.getElementById('menuShowLightsCanvas');
+const menuMorphShell = document.getElementById('menuMorphShell');
 const menuTitle = document.getElementById('menuTitle');
 const menuVizBars = document.getElementById('menuVizBars');
 const patchNotesWidget = document.getElementById('patchNotesWidget');
@@ -108,6 +112,7 @@ const leaveRoomBtn = document.getElementById('leaveRoomBtn');
 const roomCodeDisplay = document.getElementById('roomCodeDisplay');
 const copyInviteBtn = document.getElementById('copyInviteBtn');
 const copyFeedback = document.getElementById('copyFeedback');
+const roomModeThumb = document.getElementById('roomModeThumb');
 const roomModeQuickBtn = document.getElementById('roomModeQuickBtn');
 const roomModeInfiniteBtn = document.getElementById('roomModeInfiniteBtn');
 const roomModeHint = document.getElementById('roomModeHint');
@@ -138,8 +143,6 @@ const pauseTitle = document.getElementById('pauseTitle');
 const resumeButton = document.getElementById('resumeButton');
 const restartFromPauseButton = document.getElementById('restartFromPauseButton');
 const exitToMenuButton = document.getElementById('exitToMenuButton');
-const autoSliceRow = document.getElementById('autoSliceRow');
-const autoSliceSwitch = document.getElementById('autoSliceSwitch');
 const sfxSwitch = document.getElementById('sfxSwitch');
 const volumeSlider = document.getElementById('volumeSlider');
 
@@ -169,6 +172,7 @@ const audio = new AudioController(document.getElementById('backgroundMusic'));
 const net = new NetworkClient();
 
 let activeMode = 'menu'; // 'menu' | 'solo' | 'versus'
+let currentScreen = 'start';
 let epilepsyDismissed = false;
 let trackHighScores = {};
 try {
@@ -320,7 +324,6 @@ playerNameInput.value = customSavedName || generatedDefaultName;
 
 volumeSlider.value = Math.round(audio.volume * 100);
 sfxSwitch.checked = audio.sfxEnabled;
-autoSliceSwitch.checked = localStorage.getItem('beatNinjaAutoSlice') === 'true';
 
 // ==================== HELPERS ====================
 function getPlayerName() {
@@ -482,10 +485,569 @@ function clearSoloCountdown() {
     }
 }
 
-function showScreen(screen) {
-    if (screen !== 'solo') {
-        clearSoloCountdown();
+function syncBmcWidgetVisibility() {
+    const shouldShow = currentScreen === 'start' && epilepsyDismissed;
+    document.body.classList.toggle('bmc-visible', shouldShow);
+    if (!shouldShow) {
+        const bmcIframe = document.getElementById('bmc-iframe');
+        const bmcOverlay = bmcIframe?.parentElement;
+        if (bmcOverlay && bmcOverlay.style.width === '100%') {
+            bmcOverlay.click();
+        }
     }
+    if (patchNotesWidget) {
+        patchNotesWidget.classList.remove('hidden');
+        patchNotesWidget.classList.toggle('corner-btn-hidden', !shouldShow);
+    }
+    if (!shouldShow && patchNotesPopup) {
+        patchNotesPopup.classList.add('hidden');
+        if (patchNotesBtn) patchNotesBtn.setAttribute('aria-expanded', 'false');
+    }
+}
+
+const MENU_OVERLAYS = {
+    start: startMenu,
+    soloSelect: soloSelectMenu,
+    lobby: lobbyMenu,
+    room: roomMenu
+};
+
+let menuTransitionToken = 0;
+let menuTransitionTimers = [];
+let isMenuMorphing = false;
+
+function clearMenuTransitionState() {
+    menuTransitionToken += 1;
+    for (const id of menuTransitionTimers) clearTimeout(id);
+    menuTransitionTimers = [];
+    isMenuMorphing = false;
+
+    if (menuMorphShell) {
+        menuMorphShell.classList.add('hidden');
+        menuMorphShell.style.transition = '';
+        menuMorphShell.style.boxShadow = '';
+        menuMorphShell.style.borderRadius = '';
+        menuMorphShell.style.backgroundColor = '';
+        menuMorphShell.style.borderColor = '';
+    }
+    if (soloStageFrame) {
+        soloStageFrame.classList.remove('solo-stage-fade-out');
+        soloStageFrame.style.visibility = '';
+    }
+    if (versusView) {
+        versusView.classList.remove('solo-stage-fade-out');
+        versusView.style.visibility = '';
+    }
+    if (soloHud) {
+        soloHud.classList.remove('solo-hud-fade-in');
+    }
+    for (const modal of [pauseMenu, soloGameOverMenu, versusResultMenu, songVoteOverlay, voteResultOverlay, countdownOverlay]) {
+        if (!modal) continue;
+        modal.classList.remove('modal-fade-in', 'modal-fade-out');
+        modal.style.backgroundColor = '';
+        modal.style.transition = '';
+        modal.style.pointerEvents = '';
+        modal.style.visibility = '';
+        modal.style.zIndex = '';
+        const card = modal.querySelector('.menu-card');
+        if (card) {
+            card.classList.remove('menu-content-hidden', 'menu-content-fade-out', 'menu-content-fade-in');
+        }
+    }
+    for (const overlay of Object.values(MENU_OVERLAYS)) {
+        if (!overlay) continue;
+        overlay.style.visibility = '';
+        overlay.style.pointerEvents = '';
+        const card = overlay.querySelector('.menu-card');
+        if (card) {
+            card.classList.remove('menu-content-hidden', 'menu-content-fade-out', 'menu-content-fade-in');
+        }
+    }
+}
+
+function openModalFade(overlay, useFlex = true) {
+    if (!overlay) return;
+    overlay.style.backgroundColor = '';
+    overlay.style.transition = '';
+    overlay.style.pointerEvents = '';
+    overlay.style.zIndex = '';
+    overlay.classList.remove('hidden', 'modal-fade-in', 'modal-fade-out');
+    if (useFlex) overlay.classList.add('flex');
+    const card = overlay.querySelector('.menu-card');
+    if (card) {
+        card.classList.remove('menu-content-hidden', 'menu-content-fade-out', 'menu-content-fade-in');
+    }
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!prefersReducedMotion) {
+        void overlay.offsetWidth;
+        overlay.classList.add('modal-fade-in');
+    }
+}
+
+function fadeOutOverlay(overlay, durationMs = 220) {
+    if (!overlay || overlay.classList.contains('hidden')) return;
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('modal-fade-in', 'modal-fade-out');
+        overlay.style.zIndex = '';
+        return;
+    }
+    overlay.classList.remove('modal-fade-in', 'modal-fade-out');
+    overlay.style.zIndex = '42';
+    void overlay.offsetWidth;
+    overlay.classList.add('modal-fade-out');
+    const timer = setTimeout(() => {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('modal-fade-out');
+        overlay.style.zIndex = '';
+    }, durationMs);
+    menuTransitionTimers.push(timer);
+}
+
+function morphSoloModalToStartMenu(modalOverlay) {
+    const modalCard = modalOverlay ? modalOverlay.querySelector('.menu-card') : null;
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canMorph = Boolean(
+        !prefersReducedMotion &&
+        menuMorphShell &&
+        modalOverlay &&
+        modalCard &&
+        startMenuCard &&
+        !modalOverlay.classList.contains('hidden')
+    );
+
+    clearSoloCountdown();
+    soloBoard.stop('idle');
+    audio.pauseMusic();
+
+    if (currentScreen !== 'room' && roomModeThumb) {
+        delete roomModeThumb.dataset.positioned;
+    }
+    if (!canMorph) {
+        showScreen('start');
+        return;
+    }
+
+    clearMenuTransitionState();
+    const token = menuTransitionToken;
+    isMenuMorphing = true;
+    currentScreen = 'start';
+    activeMode = 'menu';
+
+    if (epilepsyDismissed) {
+        audio.startMenuMusic();
+    }
+
+    // Step 1: Fade out the modal's inner contents, backdrop scrim, and Solo highway simultaneously
+    modalOverlay.style.pointerEvents = 'none';
+    modalOverlay.style.transition = 'background-color 0.16s ease-out';
+    modalOverlay.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+    modalCard.classList.add('menu-content-fade-out');
+    if (soloStageFrame) {
+        soloStageFrame.classList.add('solo-stage-fade-out');
+    }
+
+    const t1 = setTimeout(() => {
+        if (token !== menuTransitionToken) return;
+
+        const fromRect = modalCard.getBoundingClientRect();
+        const fromShadow = getComputedStyle(modalCard).boxShadow;
+
+        menuMorphShell.style.transition = 'none';
+        menuMorphShell.style.left = `${fromRect.left}px`;
+        menuMorphShell.style.top = `${fromRect.top}px`;
+        menuMorphShell.style.width = `${fromRect.width}px`;
+        menuMorphShell.style.height = `${fromRect.height}px`;
+        menuMorphShell.style.borderRadius = '';
+        menuMorphShell.style.backgroundColor = '';
+        menuMorphShell.style.borderColor = '';
+        menuMorphShell.style.boxShadow = fromShadow;
+        menuMorphShell.classList.remove('hidden');
+
+        // Hide modal & Solo stage cleanly (keep flex centering on soloGameOverMenu)
+        modalOverlay.classList.add('hidden');
+        if (modalOverlay === pauseMenu) modalOverlay.classList.remove('flex');
+        modalOverlay.classList.remove('modal-fade-in', 'modal-fade-out');
+        modalOverlay.style.backgroundColor = '';
+        modalOverlay.style.transition = '';
+        modalOverlay.style.pointerEvents = '';
+        modalCard.classList.remove('menu-content-fade-out');
+
+        if (soloStageFrame) {
+            soloStageFrame.classList.add('hidden');
+            soloStageFrame.classList.remove('solo-stage-fade-out');
+        }
+        soloHud.classList.add('hidden');
+        countdownOverlay.classList.add('hidden');
+
+        // Measure Start Menu card off-screen
+        startMenu.style.visibility = 'hidden';
+        startMenu.style.pointerEvents = 'none';
+        startMenu.classList.remove('hidden');
+        const toRect = startMenuCard.getBoundingClientRect();
+        startMenu.classList.add('hidden');
+        startMenu.style.visibility = '';
+        startMenu.style.pointerEvents = '';
+
+        // Step 2: Morph card from Pause/Game Over bounds into Start Menu card bounds
+        void menuMorphShell.offsetWidth;
+        menuMorphShell.style.transition = '';
+        menuMorphShell.style.left = `${toRect.left}px`;
+        menuMorphShell.style.top = `${toRect.top}px`;
+        menuMorphShell.style.width = `${toRect.width}px`;
+        menuMorphShell.style.height = `${toRect.height}px`;
+        menuMorphShell.style.boxShadow = '';
+
+        const t2 = setTimeout(() => {
+            if (token !== menuTransitionToken) return;
+
+            // Step 3: Reveal Start Menu and fade its contents in
+            startMenuCard.classList.add('menu-content-hidden');
+            startMenu.classList.remove('hidden');
+            menuMorphShell.classList.add('hidden');
+
+            syncBmcWidgetVisibility();
+
+            void startMenuCard.offsetWidth;
+            startMenuCard.classList.remove('menu-content-hidden');
+            startMenuCard.classList.add('menu-content-fade-in');
+
+            const t3 = setTimeout(() => {
+                if (token !== menuTransitionToken) return;
+                startMenuCard.classList.remove('menu-content-fade-in');
+                isMenuMorphing = false;
+            }, 190);
+            menuTransitionTimers.push(t3);
+        }, 285);
+        menuTransitionTimers.push(t2);
+    }, 145);
+    menuTransitionTimers.push(t1);
+}
+
+/**
+ * Morphs a Versus modal card (Victory/Defeat or Match Settings/Forfeit) smoothly back
+ * to the Online Versus lobby card, fading out the split-screen arena into the show lights.
+ */
+function morphVersusModalToLobby(modalOverlay) {
+    const modalCard = modalOverlay ? modalOverlay.querySelector('.menu-card') : null;
+    const lobbyCard = getMenuCardForScreen('lobby');
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canMorph = Boolean(
+        !prefersReducedMotion &&
+        menuMorphShell &&
+        modalOverlay &&
+        modalCard &&
+        lobbyCard &&
+        !modalOverlay.classList.contains('hidden')
+    );
+
+    stopStateSync();
+    stopVoteCountdown();
+    localBoard.stop('ended');
+    remoteBoard.stop('ended');
+    audio.pauseMusic();
+    audio.startMenuMusic();
+
+    if (currentScreen !== 'room' && roomModeThumb) {
+        delete roomModeThumb.dataset.positioned;
+    }
+    if (!canMorph) {
+        showScreen('lobby');
+        return;
+    }
+
+    clearMenuTransitionState();
+    const token = menuTransitionToken;
+    isMenuMorphing = true;
+    currentScreen = 'lobby';
+    activeMode = 'menu';
+
+    // Reveal the show-lights backdrop behind the fading Versus arena
+    if (menuShowLightsBackdrop) menuShowLightsBackdrop.classList.remove('hidden');
+    soloView.classList.remove('hidden');
+    if (soloStageFrame) soloStageFrame.classList.add('hidden');
+
+    // Step 1: Fade out modal contents, dark modal backdrop, and Versus arena
+    modalOverlay.style.pointerEvents = 'none';
+    modalOverlay.style.transition = 'background-color 0.16s ease-out';
+    modalOverlay.style.backgroundColor = 'rgba(0, 0, 0, 0)';
+    modalCard.classList.add('menu-content-fade-out');
+    versusView.classList.add('solo-stage-fade-out');
+
+    const t1 = setTimeout(() => {
+        if (token !== menuTransitionToken) return;
+
+        const fromRect = modalCard.getBoundingClientRect();
+        const fromShadow = getComputedStyle(modalCard).boxShadow;
+
+        menuMorphShell.style.transition = 'none';
+        menuMorphShell.style.left = `${fromRect.left}px`;
+        menuMorphShell.style.top = `${fromRect.top}px`;
+        menuMorphShell.style.width = `${fromRect.width}px`;
+        menuMorphShell.style.height = `${fromRect.height}px`;
+        menuMorphShell.style.borderRadius = '';
+        menuMorphShell.style.backgroundColor = '';
+        menuMorphShell.style.borderColor = '';
+        menuMorphShell.style.boxShadow = fromShadow;
+        menuMorphShell.classList.remove('hidden');
+
+        // Hide modal and Versus arena cleanly (keep flex centering on versusResultMenu)
+        modalOverlay.classList.add('hidden');
+        if (modalOverlay === pauseMenu) modalOverlay.classList.remove('flex');
+        modalOverlay.classList.remove('modal-fade-in', 'modal-fade-out');
+        modalOverlay.style.backgroundColor = '';
+        modalOverlay.style.transition = '';
+        modalOverlay.style.pointerEvents = '';
+        modalCard.classList.remove('menu-content-fade-out');
+
+        versusView.classList.add('hidden');
+        versusView.classList.remove('solo-stage-fade-out');
+        songVoteOverlay.classList.add('hidden');
+        voteResultOverlay.classList.add('hidden');
+        countdownOverlay.classList.add('hidden');
+
+        // Measure Lobby card off-screen
+        lobbyMenu.style.visibility = 'hidden';
+        lobbyMenu.style.pointerEvents = 'none';
+        lobbyMenu.classList.remove('hidden');
+        const toRect = lobbyCard.getBoundingClientRect();
+        lobbyMenu.classList.add('hidden');
+        lobbyMenu.style.visibility = '';
+        lobbyMenu.style.pointerEvents = '';
+
+        // Step 2: Morph shell smoothly into the Online Versus Lobby card
+        void menuMorphShell.offsetWidth;
+        menuMorphShell.style.transition = '';
+        menuMorphShell.style.left = `${toRect.left}px`;
+        menuMorphShell.style.top = `${toRect.top}px`;
+        menuMorphShell.style.width = `${toRect.width}px`;
+        menuMorphShell.style.height = `${toRect.height}px`;
+        menuMorphShell.style.boxShadow = '';
+
+        const t2 = setTimeout(() => {
+            if (token !== menuTransitionToken) return;
+
+            // Step 3: Reveal Lobby and fade its contents in
+            lobbyCard.classList.add('menu-content-hidden');
+            lobbyMenu.classList.remove('hidden');
+            menuMorphShell.classList.add('hidden');
+
+            syncBmcWidgetVisibility();
+
+            void lobbyCard.offsetWidth;
+            lobbyCard.classList.remove('menu-content-hidden');
+            lobbyCard.classList.add('menu-content-fade-in');
+
+            const t3 = setTimeout(() => {
+                if (token !== menuTransitionToken) return;
+                lobbyCard.classList.remove('menu-content-fade-in');
+                isMenuMorphing = false;
+            }, 190);
+            menuTransitionTimers.push(t3);
+        }, 285);
+        menuTransitionTimers.push(t2);
+    }, 145);
+    menuTransitionTimers.push(t1);
+}
+
+/**
+ * Morphs between two Versus modal cards on top of the active Versus arena
+ * (e.g. Song Vote -> Song Choice Result, or Victory/Defeat -> Rematch Song Vote).
+ */
+function morphVersusOverlay(fromOverlay, toOverlay, fadeOutMs = 110, morphMs = 240, onBeforeMeasure = null) {
+    const fromCard = fromOverlay ? fromOverlay.querySelector('.menu-card') : null;
+    const toCard = toOverlay ? toOverlay.querySelector('.menu-card') : null;
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion || !menuMorphShell || !fromOverlay || !toOverlay || !fromCard || !toCard || fromOverlay.classList.contains('hidden')) {
+        if (onBeforeMeasure) onBeforeMeasure();
+        if (fromOverlay) fromOverlay.classList.add('hidden');
+        openModalFade(toOverlay, false);
+        return;
+    }
+
+    clearMenuTransitionState();
+    const token = menuTransitionToken;
+    isMenuMorphing = true;
+
+    fromOverlay.style.pointerEvents = 'none';
+    fromCard.classList.add('menu-content-fade-out');
+
+    const t1 = setTimeout(() => {
+        if (token !== menuTransitionToken) return;
+
+        const fromRect = fromCard.getBoundingClientRect();
+        const fromShadow = getComputedStyle(fromCard).boxShadow;
+
+        if (onBeforeMeasure) onBeforeMeasure();
+
+        menuMorphShell.style.transition = 'none';
+        menuMorphShell.style.left = `${fromRect.left}px`;
+        menuMorphShell.style.top = `${fromRect.top}px`;
+        menuMorphShell.style.width = `${fromRect.width}px`;
+        menuMorphShell.style.height = `${fromRect.height}px`;
+        menuMorphShell.style.borderRadius = '';
+        menuMorphShell.style.backgroundColor = '';
+        menuMorphShell.style.borderColor = '';
+        menuMorphShell.style.boxShadow = fromShadow;
+        menuMorphShell.classList.remove('hidden');
+
+        // Keep dark backdrop continuous by showing toOverlay with its card hidden while morphing
+        toOverlay.classList.remove('hidden', 'modal-fade-in');
+        toCard.style.visibility = 'hidden';
+        const toRect = toCard.getBoundingClientRect();
+
+        fromOverlay.classList.add('hidden');
+        fromOverlay.classList.remove('modal-fade-in');
+        fromOverlay.style.pointerEvents = '';
+        fromCard.classList.remove('menu-content-fade-out');
+
+        void menuMorphShell.offsetWidth;
+        menuMorphShell.style.transition = `left ${morphMs}ms cubic-bezier(0.22, 1, 0.36, 1), top ${morphMs}ms cubic-bezier(0.22, 1, 0.36, 1), width ${morphMs}ms cubic-bezier(0.22, 1, 0.36, 1), height ${morphMs}ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow ${morphMs}ms ease`;
+        menuMorphShell.style.left = `${toRect.left}px`;
+        menuMorphShell.style.top = `${toRect.top}px`;
+        menuMorphShell.style.width = `${toRect.width}px`;
+        menuMorphShell.style.height = `${toRect.height}px`;
+        menuMorphShell.style.boxShadow = '';
+
+        const t2 = setTimeout(() => {
+            if (token !== menuTransitionToken) return;
+
+            toCard.style.visibility = '';
+            toCard.classList.add('menu-content-hidden');
+            menuMorphShell.classList.add('hidden');
+            menuMorphShell.style.transition = '';
+
+            void toCard.offsetWidth;
+            toCard.classList.remove('menu-content-hidden');
+            toCard.classList.add('menu-content-fade-in');
+
+            const t3 = setTimeout(() => {
+                if (token !== menuTransitionToken) return;
+                toCard.classList.remove('menu-content-fade-in');
+                isMenuMorphing = false;
+            }, 180);
+            menuTransitionTimers.push(t3);
+        }, morphMs + 10);
+        menuTransitionTimers.push(t2);
+    }, fadeOutMs);
+    menuTransitionTimers.push(t1);
+}
+
+/**
+ * Transitions from Lobby or Private Room when an opponent is found:
+ * 1) Fades out menu contents
+ * 2) Expands the menu box smoothly to fill the entire screen
+ * 3) Reveals the Versus arena underneath and fades in the Song Vote box
+ */
+function transitionMenuToVersusVote(room, candidates, durationSec) {
+    const sourceOverlay = !roomMenu.classList.contains('hidden')
+        ? roomMenu
+        : (!lobbyMenu.classList.contains('hidden') ? lobbyMenu : (!startMenu.classList.contains('hidden') ? startMenu : null));
+    const sourceCard = sourceOverlay ? sourceOverlay.querySelector('.menu-card') : null;
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Pre-populate song vote UI & start server-synced countdown immediately
+    myVoteId = null;
+    renderVoteScreen(candidates, null, false);
+    startVoteCountdown(durationSec);
+
+    // Rematch flow: morph directly from Victory/Defeat modal card -> Song Vote card
+    if (!versusResultMenu.classList.contains('hidden')) {
+        morphVersusOverlay(versusResultMenu, songVoteOverlay, 120, 260, () => {
+            prepareVersusArena(room, null, true);
+            voteResultOverlay.classList.add('hidden');
+            countdownOverlay.classList.add('hidden');
+        });
+        return;
+    }
+
+    if (prefersReducedMotion || !menuMorphShell || !sourceOverlay || !sourceCard) {
+        prepareVersusArena(room);
+        versusResultMenu.classList.add('hidden');
+        voteResultOverlay.classList.add('hidden');
+        countdownOverlay.classList.add('hidden');
+        openModalFade(songVoteOverlay, false);
+        return;
+    }
+
+    clearMenuTransitionState();
+    const token = menuTransitionToken;
+    isMenuMorphing = true;
+    currentScreen = 'versus';
+    activeMode = 'versus';
+
+    if (patchNotesPopup) patchNotesPopup.classList.add('hidden');
+    syncBmcWidgetVisibility();
+
+    // Step 1: Fade out Lobby / Room menu card contents
+    sourceOverlay.style.pointerEvents = 'none';
+    sourceCard.classList.add('menu-content-fade-out');
+
+    const t1 = setTimeout(() => {
+        if (token !== menuTransitionToken) return;
+
+        const fromRect = sourceCard.getBoundingClientRect();
+        const fromShadow = getComputedStyle(sourceCard).boxShadow;
+
+        menuMorphShell.style.transition = 'none';
+        menuMorphShell.style.left = `${fromRect.left}px`;
+        menuMorphShell.style.top = `${fromRect.top}px`;
+        menuMorphShell.style.width = `${fromRect.width}px`;
+        menuMorphShell.style.height = `${fromRect.height}px`;
+        menuMorphShell.style.borderRadius = '';
+        menuMorphShell.style.backgroundColor = '';
+        menuMorphShell.style.borderColor = '';
+        menuMorphShell.style.boxShadow = fromShadow;
+        menuMorphShell.classList.remove('hidden');
+
+        // Hide old menu overlay
+        sourceOverlay.classList.add('hidden');
+        sourceOverlay.style.pointerEvents = '';
+        sourceCard.classList.remove('menu-content-fade-out');
+
+        // Step 2: Expand menu box smoothly to fill the entire screen
+        void menuMorphShell.offsetWidth;
+        menuMorphShell.style.transition = '';
+        menuMorphShell.style.left = '0px';
+        menuMorphShell.style.top = '0px';
+        menuMorphShell.style.width = `${window.innerWidth}px`;
+        menuMorphShell.style.height = `${window.innerHeight}px`;
+        menuMorphShell.style.borderRadius = '0px';
+        menuMorphShell.style.backgroundColor = '#020617';
+        menuMorphShell.style.borderColor = 'transparent';
+        menuMorphShell.style.boxShadow = 'none';
+
+        const t2 = setTimeout(() => {
+            if (token !== menuTransitionToken) return;
+
+            // Step 3: Reveal Versus arena & fade in Song Vote box
+            prepareVersusArena(room, null, true);
+            versusResultMenu.classList.add('hidden');
+            voteResultOverlay.classList.add('hidden');
+            countdownOverlay.classList.add('hidden');
+
+            menuMorphShell.classList.add('hidden');
+            menuMorphShell.style.borderRadius = '';
+            menuMorphShell.style.backgroundColor = '';
+            menuMorphShell.style.borderColor = '';
+            menuMorphShell.style.boxShadow = '';
+            isMenuMorphing = false;
+
+            openModalFade(songVoteOverlay, false);
+        }, 290);
+        menuTransitionTimers.push(t2);
+    }, 135);
+    menuTransitionTimers.push(t1);
+}
+
+function getMenuCardForScreen(screenName) {
+    const overlay = MENU_OVERLAYS[screenName];
+    return overlay ? overlay.querySelector('.menu-card') : null;
+}
+
+function applyScreenImmediate(screen) {
     startMenu.classList.add('hidden');
     soloSelectMenu.classList.add('hidden');
     lobbyMenu.classList.add('hidden');
@@ -506,13 +1068,15 @@ function showScreen(screen) {
     if (patchNotesBtn) {
         patchNotesBtn.setAttribute('aria-expanded', 'false');
     }
-    if (patchNotesWidget) {
-        patchNotesWidget.classList.toggle('hidden', screen === 'solo' || screen === 'versus');
+    if (menuShowLightsBackdrop) {
+        menuShowLightsBackdrop.classList.toggle('hidden', screen === 'versus');
     }
+    syncBmcWidgetVisibility();
     countdownOverlay.classList.add('hidden');
 
     if (screen === 'start') {
         soloView.classList.remove('hidden');
+        if (soloStageFrame) soloStageFrame.classList.add('hidden');
         versusView.classList.add('hidden');
         soloHud.classList.add('hidden');
         startMenu.classList.remove('hidden');
@@ -522,33 +1086,166 @@ function showScreen(screen) {
         }
     } else if (screen === 'soloSelect') {
         soloView.classList.remove('hidden');
+        if (soloStageFrame) soloStageFrame.classList.add('hidden');
         versusView.classList.add('hidden');
         soloHud.classList.add('hidden');
         soloSelectMenu.classList.remove('hidden');
         activeMode = 'menu';
     } else if (screen === 'lobby') {
         soloView.classList.remove('hidden');
+        if (soloStageFrame) soloStageFrame.classList.add('hidden');
         versusView.classList.add('hidden');
         soloHud.classList.add('hidden');
         lobbyMenu.classList.remove('hidden');
         activeMode = 'menu';
     } else if (screen === 'room') {
         soloView.classList.remove('hidden');
+        if (soloStageFrame) soloStageFrame.classList.add('hidden');
         versusView.classList.add('hidden');
         soloHud.classList.add('hidden');
         roomMenu.classList.remove('hidden');
         activeMode = 'menu';
+        if (currentRoom) {
+            positionRoomModeThumb(currentRoom.gameMode === 'infinite' ? 'infinite' : 'quick', false);
+        }
     } else if (screen === 'solo') {
         versusView.classList.add('hidden');
         soloView.classList.remove('hidden');
+        if (soloStageFrame) soloStageFrame.classList.remove('hidden');
         soloHud.classList.remove('hidden');
         activeMode = 'solo';
     } else if (screen === 'versus') {
         soloView.classList.add('hidden');
+        if (soloStageFrame) soloStageFrame.classList.add('hidden');
         soloHud.classList.add('hidden');
         versusView.classList.remove('hidden');
         activeMode = 'versus';
     }
+}
+
+function showScreen(screen) {
+    const prevScreen = currentScreen;
+    const prevOverlay = MENU_OVERLAYS[prevScreen];
+    const nextOverlay = MENU_OVERLAYS[screen];
+    const prevCard = getMenuCardForScreen(prevScreen);
+    const nextCard = getMenuCardForScreen(screen);
+
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const canMorph = Boolean(
+        !prefersReducedMotion &&
+        menuMorphShell &&
+        prevScreen &&
+        prevScreen !== screen &&
+        prevOverlay &&
+        nextOverlay &&
+        prevCard &&
+        nextCard &&
+        !prevOverlay.classList.contains('hidden')
+    );
+
+    clearMenuTransitionState();
+    currentScreen = screen;
+    if (screen !== 'solo') {
+        clearSoloCountdown();
+    }
+
+    if (currentScreen !== 'room' && roomModeThumb) {
+        delete roomModeThumb.dataset.positioned;
+    }
+    if (!canMorph) {
+        applyScreenImmediate(screen);
+        return;
+    }
+
+    // Smooth 3-step morph transition:
+    // 1) Fade out old menu contents (130ms)
+    // 2) Morph frosted glass card block to fit new menu (280ms)
+    // 3) Fade in new menu contents (180ms)
+    const token = menuTransitionToken;
+    isMenuMorphing = true;
+
+    // Close any open popups/modals cleanly
+    if (customMapOptionsModal) customMapOptionsModal.classList.add('hidden');
+    editingCustomMapId = null;
+    if (patchNotesPopup) patchNotesPopup.classList.add('hidden');
+    if (patchNotesBtn) patchNotesBtn.setAttribute('aria-expanded', 'false');
+    pauseMenu.classList.add('hidden');
+    pauseMenu.classList.remove('flex');
+    if (menuShowLightsBackdrop) menuShowLightsBackdrop.classList.remove('hidden');
+    syncBmcWidgetVisibility();
+
+    if (screen === 'start' && epilepsyDismissed) {
+        audio.startMenuMusic();
+    }
+    activeMode = 'menu';
+
+    // Step 1: Fade out current menu content while keeping its card block steady
+    prevOverlay.style.pointerEvents = 'none';
+    prevCard.classList.add('menu-content-fade-out');
+
+    const t1 = setTimeout(() => {
+        if (token !== menuTransitionToken) return;
+
+        const fromRect = prevCard.getBoundingClientRect();
+        const fromShadow = getComputedStyle(prevCard).boxShadow;
+
+        // Place morph shell at exact old card rect (no transition yet)
+        menuMorphShell.style.transition = 'none';
+        menuMorphShell.style.left = `${fromRect.left}px`;
+        menuMorphShell.style.top = `${fromRect.top}px`;
+        menuMorphShell.style.width = `${fromRect.width}px`;
+        menuMorphShell.style.height = `${fromRect.height}px`;
+        menuMorphShell.style.boxShadow = fromShadow;
+        menuMorphShell.classList.remove('hidden');
+
+        // Hide old overlay and reset its card classes
+        prevOverlay.classList.add('hidden');
+        prevOverlay.style.pointerEvents = '';
+        prevCard.classList.remove('menu-content-fade-out');
+
+        // Measure target card size & position off-screen (invisible, non-interactive)
+        nextOverlay.style.visibility = 'hidden';
+        nextOverlay.style.pointerEvents = 'none';
+        nextOverlay.classList.remove('hidden');
+        const toRect = nextCard.getBoundingClientRect();
+        nextOverlay.classList.add('hidden');
+        nextOverlay.style.visibility = '';
+        nextOverlay.style.pointerEvents = '';
+
+        // Step 2: Animate morph shell resizing smoothly into the target card bounds
+        void menuMorphShell.offsetWidth;
+        menuMorphShell.style.transition = '';
+        menuMorphShell.style.left = `${toRect.left}px`;
+        menuMorphShell.style.top = `${toRect.top}px`;
+        menuMorphShell.style.width = `${toRect.width}px`;
+        menuMorphShell.style.height = `${toRect.height}px`;
+        menuMorphShell.style.boxShadow = '';
+
+        const t2 = setTimeout(() => {
+            if (token !== menuTransitionToken) return;
+
+            // Step 3: Handoff to the real target card and fade its contents in
+            nextCard.classList.add('menu-content-hidden');
+            nextOverlay.classList.remove('hidden');
+            menuMorphShell.classList.add('hidden');
+            if (screen === 'room' && currentRoom) {
+                positionRoomModeThumb(currentRoom.gameMode === 'infinite' ? 'infinite' : 'quick', false);
+            }
+
+            void nextCard.offsetWidth;
+            nextCard.classList.remove('menu-content-hidden');
+            nextCard.classList.add('menu-content-fade-in');
+
+            const t3 = setTimeout(() => {
+                if (token !== menuTransitionToken) return;
+                nextCard.classList.remove('menu-content-fade-in');
+                isMenuMorphing = false;
+            }, 190);
+            menuTransitionTimers.push(t3);
+        }, 285);
+        menuTransitionTimers.push(t2);
+    }, 135);
+    menuTransitionTimers.push(t1);
 }
 
 function showLobbyError(msg) {
@@ -822,7 +1519,10 @@ function buildSoloTrackList() {
 const soloBoard = new BeatNinjaBoard(soloCanvas, {
     mode: 'solo',
     audio,
-    autoSizeToContainer: true,
+    worldWidth: VERSUS_WIDTH,
+    worldHeight: VERSUS_HEIGHT,
+    fixedWidth: VERSUS_WIDTH,
+    boundsElement: soloView,
     callbacks: {
         onHudUpdate(h) {
             soloScoreEl.textContent = h.score;
@@ -852,7 +1552,7 @@ const soloBoard = new BeatNinjaBoard(soloCanvas, {
             const trackId = currentSoloTrack?.id;
             const trackBest = saveTrackHighScore(trackId, stats.score);
             highScoreMenuEl.textContent = trackBest;
-            soloGameOverMenu.classList.remove('hidden');
+            openModalFade(soloGameOverMenu, true);
         }
     }
 });
@@ -933,29 +1633,7 @@ function beginSoloPlayback(track) {
     });
 }
 
-function startSolo(track) {
-    clearSoloCountdown();
-    audio.ensureContext();
-    audio.stopMenuMusic();
-    showScreen('solo');
-    soloBoard.resize();
-    soloBoard.setAutoSlice(autoSliceSwitch.checked);
-    soloBoard.stop('idle');
-    soloBoard.blocks = [];
-    soloBoard.particles = [];
-    soloBoard.floatingTexts = [];
-    soloBoard.draw();
-
-    if (soloTrackBadge) {
-        soloTrackBadge.textContent = track.isCustom
-            ? `${track.title} (${track.difficulty}) — ${track.artist}`
-            : `${track.title} — ${track.artist}`;
-    }
-    if (soloSpeedBadge) soloSpeedBadge.textContent = '1.0x Speed';
-    soloScoreEl.textContent = '0';
-    updateLifeSegments(soloLifeBar, 4, 'bg-blue-500');
-    updateMultiplierElement(soloMultiplierEl, 1);
-
+function runSoloCountdown(track) {
     let count = 3;
     const renderTick = () => {
         countdownOverlay.classList.remove('hidden');
@@ -985,6 +1663,133 @@ function startSolo(track) {
     }, 1000);
 }
 
+function startSolo(track) {
+    clearSoloCountdown();
+    audio.ensureContext();
+    audio.stopMenuMusic();
+
+    const selectCard = getMenuCardForScreen('soloSelect');
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const morphFromSelect = Boolean(
+        !prefersReducedMotion &&
+        menuMorphShell &&
+        soloStageFrame &&
+        currentScreen === 'soloSelect' &&
+        selectCard &&
+        !soloSelectMenu.classList.contains('hidden')
+    );
+
+    if (soloTrackBadge) {
+        soloTrackBadge.textContent = track.isCustom
+            ? `${track.title} (${track.difficulty}) — ${track.artist}`
+            : `${track.title} — ${track.artist}`;
+    }
+    if (soloSpeedBadge) soloSpeedBadge.textContent = '1.0x Speed';
+    soloScoreEl.textContent = '0';
+    updateLifeSegments(soloLifeBar, 4, 'bg-blue-500');
+    updateMultiplierElement(soloMultiplierEl, 1);
+
+    if (!morphFromSelect) {
+        showScreen('solo');
+        soloBoard.resize();
+        soloBoard.stop('idle');
+        soloBoard.blocks = [];
+        soloBoard.particles = [];
+        soloBoard.floatingTexts = [];
+        soloBoard.draw();
+        runSoloCountdown(track);
+        return;
+    }
+
+    // Smooth morph from Solo Track Select card -> full-height 600px Solo highway
+    clearMenuTransitionState();
+    const token = menuTransitionToken;
+    isMenuMorphing = true;
+    currentScreen = 'solo';
+    activeMode = 'solo';
+
+    if (customMapOptionsModal) customMapOptionsModal.classList.add('hidden');
+    editingCustomMapId = null;
+    if (patchNotesPopup) patchNotesPopup.classList.add('hidden');
+    if (patchNotesBtn) patchNotesBtn.setAttribute('aria-expanded', 'false');
+    if (menuShowLightsBackdrop) menuShowLightsBackdrop.classList.remove('hidden');
+    syncBmcWidgetVisibility();
+
+    // Step 1: Fade out track select contents
+    soloSelectMenu.style.pointerEvents = 'none';
+    selectCard.classList.add('menu-content-fade-out');
+
+    const t1 = setTimeout(() => {
+        if (token !== menuTransitionToken) return;
+
+        const fromRect = selectCard.getBoundingClientRect();
+        const fromShadow = getComputedStyle(selectCard).boxShadow;
+
+        menuMorphShell.style.transition = 'none';
+        menuMorphShell.style.left = `${fromRect.left}px`;
+        menuMorphShell.style.top = `${fromRect.top}px`;
+        menuMorphShell.style.width = `${fromRect.width}px`;
+        menuMorphShell.style.height = `${fromRect.height}px`;
+        menuMorphShell.style.borderRadius = '';
+        menuMorphShell.style.backgroundColor = '';
+        menuMorphShell.style.borderColor = '';
+        menuMorphShell.style.boxShadow = fromShadow;
+        menuMorphShell.classList.remove('hidden');
+
+        soloSelectMenu.classList.add('hidden');
+        soloSelectMenu.style.pointerEvents = '';
+        selectCard.classList.remove('menu-content-fade-out');
+
+        // Prepare & measure full-height Solo highway off-screen
+        soloView.classList.remove('hidden');
+        versusView.classList.add('hidden');
+        soloStageFrame.style.visibility = 'hidden';
+        soloStageFrame.classList.remove('hidden');
+        soloHud.classList.add('hidden');
+        soloBoard.resize();
+        soloBoard.stop('idle');
+        soloBoard.blocks = [];
+        soloBoard.particles = [];
+        soloBoard.floatingTexts = [];
+        soloBoard.draw();
+        const toRect = soloCanvas.getBoundingClientRect();
+        soloStageFrame.classList.add('hidden');
+        soloStageFrame.style.visibility = '';
+
+        // Step 2: Morph shell smoothly into the full-height 600px Solo highway
+        void menuMorphShell.offsetWidth;
+        menuMorphShell.style.transition = '';
+        menuMorphShell.style.left = `${toRect.left}px`;
+        menuMorphShell.style.top = `${toRect.top}px`;
+        menuMorphShell.style.width = `${toRect.width}px`;
+        menuMorphShell.style.height = `${toRect.height}px`;
+        menuMorphShell.style.borderRadius = '0px';
+        menuMorphShell.style.backgroundColor = '#0f172a';
+        menuMorphShell.style.borderColor = 'rgba(59, 130, 246, 0.35)';
+        menuMorphShell.style.boxShadow = '0 0 50px rgba(59, 130, 246, 0.18)';
+
+        const t2 = setTimeout(() => {
+            if (token !== menuTransitionToken) return;
+
+            // Step 3: Handoff to live Solo highway, fade in HUD, and start countdown
+            soloStageFrame.classList.remove('hidden');
+            soloHud.classList.remove('hidden', 'solo-hud-fade-in');
+            void soloHud.offsetWidth;
+            soloHud.classList.add('solo-hud-fade-in');
+            menuMorphShell.classList.add('hidden');
+            menuMorphShell.style.borderRadius = '';
+            menuMorphShell.style.backgroundColor = '';
+            menuMorphShell.style.borderColor = '';
+            menuMorphShell.style.boxShadow = '';
+            isMenuMorphing = false;
+
+            runSoloCountdown(track);
+        }, 285);
+        menuTransitionTimers.push(t2);
+    }, 135);
+    menuTransitionTimers.push(t1);
+}
+
 function restartSoloCurrentTrack() {
     if (!currentSoloTrack) return;
     startSolo(currentSoloTrack);
@@ -999,11 +1804,9 @@ function pauseSolo() {
     resumeButton.classList.remove('hidden');
     restartFromPauseButton.classList.remove('hidden');
     exitToMenuButton.classList.remove('hidden');
-    autoSliceRow.classList.remove('hidden');
     exitToMenuButton.textContent = 'Back to Main Menu';
     resumeButton.textContent = 'Resume';
-    pauseMenu.classList.remove('hidden');
-    pauseMenu.classList.add('flex');
+    openModalFade(pauseMenu, true);
 }
 
 function openSoloSelectSettings() {
@@ -1012,14 +1815,12 @@ function openSoloSelectSettings() {
     resumeButton.classList.remove('hidden');
     restartFromPauseButton.classList.add('hidden');
     exitToMenuButton.classList.add('hidden');
-    autoSliceRow.classList.remove('hidden');
-    pauseMenu.classList.remove('hidden');
-    pauseMenu.classList.add('flex');
+    openModalFade(pauseMenu, true);
 }
 
 function resumeGameModal() {
     pauseMenu.classList.add('hidden');
-    pauseMenu.classList.remove('flex');
+    pauseMenu.classList.remove('flex', 'modal-fade-in');
     if (activeMode === 'solo') {
         soloBoard.resume();
         soloHud.classList.remove('hidden');
@@ -1034,10 +1835,8 @@ function openVersusSettings() {
     resumeButton.classList.remove('hidden');
     restartFromPauseButton.classList.add('hidden');
     exitToMenuButton.classList.remove('hidden');
-    autoSliceRow.classList.add('hidden');
     exitToMenuButton.textContent = 'Forfeit & Leave Match';
-    pauseMenu.classList.remove('hidden');
-    pauseMenu.classList.add('flex');
+    openModalFade(pauseMenu, true);
 }
 
 // ==================== VERSUS FLOW ====================
@@ -1121,8 +1920,6 @@ function renderVoteScreen(candidates, myVote, bothVoted) {
 
 function showVoteResult(track) {
     stopVoteCountdown();
-    songVoteOverlay.classList.add('hidden');
-    voteResultOverlay.classList.remove('hidden');
     voteResultTitle.textContent = track.title;
     voteResultArtist.textContent = track.artist;
     voteResultAccent.style.background = track.accent;
@@ -1131,6 +1928,7 @@ function showVoteResult(track) {
         <span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-slate-700 text-gray-300 font-mono">${track.bpm} BPM</span>
         <span class="text-[11px] px-2.5 py-1 rounded-full font-bold bg-slate-700 text-gray-300">${track.noteCount} notes</span>
     `;
+    morphVersusOverlay(songVoteOverlay, voteResultOverlay, 100, 220);
 }
 
 function formatClock(seconds) {
@@ -1159,6 +1957,34 @@ function updateLobbyModeButtons() {
     modeInfiniteBtn.style.boxShadow = !isQuick ? '0 0 18px rgba(239, 68, 68, 0.35)' : 'none';
 }
 
+function positionRoomModeThumb(mode, animate = true) {
+    if (!roomModeThumb || !roomModeQuickBtn || !roomModeInfiniteBtn) return;
+    const isQuick = mode !== 'infinite';
+    const activeBtn = isQuick ? roomModeQuickBtn : roomModeInfiniteBtn;
+    const width = activeBtn.offsetWidth;
+    if (width <= 0) return;
+
+    const alreadyPositioned = roomModeThumb.dataset.positioned === '1';
+    const useAnimation = animate && alreadyPositioned;
+
+    if (!useAnimation) {
+        roomModeThumb.style.transition = 'none';
+    } else {
+        roomModeThumb.style.transition = '';
+    }
+    roomModeThumb.style.width = `${width}px`;
+    roomModeThumb.style.transform = `translateX(${activeBtn.offsetLeft - 4}px)`;
+    roomModeThumb.style.backgroundColor = isQuick ? '#3b82f6' : '#ef4444';
+    roomModeThumb.style.boxShadow = isQuick
+        ? '0 0 12px rgba(59, 130, 246, 0.45)'
+        : '0 0 12px rgba(239, 68, 68, 0.45)';
+    roomModeThumb.dataset.positioned = '1';
+    if (!useAnimation) {
+        void roomModeThumb.offsetWidth;
+        roomModeThumb.style.transition = '';
+    }
+}
+
 function renderRoomStaging(room) {
     currentRoom = room;
     roomCodeDisplay.textContent = room.code;
@@ -1171,16 +1997,17 @@ function renderRoomStaging(room) {
     if (roomModeQuickBtn && roomModeInfiniteBtn) {
         roomModeQuickBtn.disabled = !isHost;
         roomModeInfiniteBtn.disabled = !isHost;
-        roomModeQuickBtn.className = `px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+        roomModeQuickBtn.className = `relative z-10 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors duration-200 ${
             mode === 'quick'
-                ? 'bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.4)]'
+                ? 'text-white'
                 : 'text-gray-400 ' + (isHost ? 'hover:text-white cursor-pointer' : 'opacity-50 cursor-default')
         }`;
-        roomModeInfiniteBtn.className = `px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition ${
+        roomModeInfiniteBtn.className = `relative z-10 px-3.5 py-1.5 rounded-lg text-xs font-extrabold transition-colors duration-200 ${
             mode === 'infinite'
-                ? 'bg-red-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.4)]'
+                ? 'text-white'
                 : 'text-gray-400 ' + (isHost ? 'hover:text-white cursor-pointer' : 'opacity-50 cursor-default')
         }`;
+        positionRoomModeThumb(mode, !roomMenu.classList.contains('hidden'));
     }
     if (roomModeHint) {
         const desc = mode === 'quick'
@@ -1228,7 +2055,7 @@ function renderRoomStaging(room) {
     }
 }
 
-function prepareVersusArena(room, track = null) {
+function prepareVersusArena(room, track = null, keepOverlayState = false) {
     currentRoom = room;
     activeVersusMode = room.gameMode === 'infinite' ? 'infinite' : 'quick';
     const me = room.players.find(p => p.id === net.playerId) || { name: getPlayerName() };
@@ -1266,7 +2093,22 @@ function prepareVersusArena(room, track = null) {
     scoreLeadBadge.classList.remove('text-blue-300', 'text-red-300');
     scoreLeadBadge.classList.add('text-gray-300');
 
-    showScreen('versus');
+    if (keepOverlayState) {
+        currentScreen = 'versus';
+        activeMode = 'versus';
+        startMenu.classList.add('hidden');
+        soloSelectMenu.classList.add('hidden');
+        lobbyMenu.classList.add('hidden');
+        roomMenu.classList.add('hidden');
+        soloView.classList.add('hidden');
+        if (soloStageFrame) soloStageFrame.classList.add('hidden');
+        soloHud.classList.add('hidden');
+        if (menuShowLightsBackdrop) menuShowLightsBackdrop.classList.add('hidden');
+        syncBmcWidgetVisibility();
+        versusView.classList.remove('hidden');
+    } else {
+        showScreen('versus');
+    }
     localBoard.resize();
     remoteBoard.resize();
     localBoard.stop('idle');
@@ -1338,11 +2180,11 @@ net.on('queue_cancelled', () => {
 });
 
 net.on('match_found', ({ room }) => {
+    currentRoom = room;
     quickMatchSearching.classList.add('hidden');
     quickMatchIdle.classList.remove('hidden');
     audio.stopMenuMusic();
-    // Server will immediately send song_vote_start
-    prepareVersusArena(room);
+    // Server immediately sends song_vote_start, which animates Lobby -> Fullscreen -> Song Vote
 });
 
 net.on('room_joined', ({ room }) => {
@@ -1352,7 +2194,7 @@ net.on('room_joined', ({ room }) => {
 
 net.on('room_update', ({ room }) => {
     currentRoom = room;
-    if (!roomMenu.classList.contains('hidden')) {
+    if (currentScreen === 'room') {
         renderRoomStaging(room);
     }
     if (!versusResultMenu.classList.contains('hidden')) {
@@ -1373,20 +2215,14 @@ net.on('left_room', () => {
     stopVoteCountdown();
     audio.pauseMusic();
     audio.startMenuMusic();
-    showScreen('lobby');
+    if (currentScreen !== 'lobby') {
+        showScreen('lobby');
+    }
 });
 
 net.on('song_vote_start', ({ candidates, durationSec, room }) => {
-    // Always prepare arena cleanly so rematch hides versusResultMenu and clears old boards
-    prepareVersusArena(room);
     audio.stopMenuMusic();
-    myVoteId = null;
-    versusResultMenu.classList.add('hidden');
-    songVoteOverlay.classList.remove('hidden');
-    voteResultOverlay.classList.add('hidden');
-    countdownOverlay.classList.add('hidden');
-    renderVoteScreen(candidates, null, false);
-    startVoteCountdown(durationSec);
+    transitionMenuToVersusVote(room, candidates, durationSec);
 });
 
 net.on('song_vote_update', ({ votes }) => {
@@ -1413,10 +2249,23 @@ net.on('song_vote_result', ({ trackId }) => {
 });
 
 net.on('match_countdown', ({ count, trackId, room }) => {
-    // Keep vote result visible until countdown finishes
-    voteResultOverlay.classList.add('hidden');
+    // Cancel any in-progress vote overlay morph cleanly when countdown starts
+    if (isMenuMorphing) {
+        clearMenuTransitionState();
+    }
     songVoteOverlay.classList.add('hidden');
-    countdownOverlay.classList.remove('hidden');
+    songVoteOverlay.classList.remove('modal-fade-in', 'modal-fade-out');
+
+    // Smoothly fade out the "Playing Next" song info overlay to reveal the countdown underneath
+    if (!voteResultOverlay.classList.contains('hidden')) {
+        fadeOutOverlay(voteResultOverlay, 220);
+    }
+
+    const wasHidden = countdownOverlay.classList.contains('hidden');
+    countdownOverlay.classList.remove('hidden', 'modal-fade-out');
+    if (wasHidden) {
+        openModalFade(countdownOverlay, true);
+    }
 
     const track = getTrackById(trackId);
     if (countdownTrackLabel) {
@@ -1449,6 +2298,11 @@ net.on('incoming_sabotage', ({ count }) => {
 });
 
 net.on('match_end', ({ winnerId, reason, results }) => {
+    // Ignore stale match_end if player already forfeited and is transitioning back to lobby
+    if (activeMode !== 'versus') return;
+    if (isMenuMorphing) {
+        clearMenuTransitionState();
+    }
     stopStateSync();
     stopVoteCountdown();
     localBoard.stop('ended');
@@ -1458,7 +2312,7 @@ net.on('match_end', ({ winnerId, reason, results }) => {
     songVoteOverlay.classList.add('hidden');
     voteResultOverlay.classList.add('hidden');
     pauseMenu.classList.add('hidden');
-    pauseMenu.classList.remove('flex');
+    pauseMenu.classList.remove('flex', 'modal-fade-in');
 
     const isTie = reason === 'tie' || !winnerId;
     const iWon = !isTie && winnerId === net.playerId;
@@ -1507,7 +2361,7 @@ net.on('match_end', ({ winnerId, reason, results }) => {
     rematchStatusText.textContent = '';
     rematchBtn.disabled = reason === 'opponent_disconnected' || reason === 'opponent_forfeit';
     rematchBtn.textContent = 'Rematch';
-    versusResultMenu.classList.remove('hidden');
+    openModalFade(versusResultMenu, true);
 });
 
 net.on('opponent_left', () => {
@@ -1734,12 +2588,16 @@ if (modeInfiniteBtn) {
 
 if (roomModeQuickBtn) {
     roomModeQuickBtn.addEventListener('click', () => {
+        if (roomModeQuickBtn.disabled) return;
+        positionRoomModeThumb('quick', true);
         net.send({ type: 'set_room_mode', gameMode: 'quick' });
     });
 }
 
 if (roomModeInfiniteBtn) {
     roomModeInfiniteBtn.addEventListener('click', () => {
+        if (roomModeInfiniteBtn.disabled) return;
+        positionRoomModeThumb('infinite', true);
         net.send({ type: 'set_room_mode', gameMode: 'infinite' });
     });
 }
@@ -1801,28 +2659,16 @@ restartFromPauseButton.addEventListener('click', () => {
 soloRestartBtn.addEventListener('click', restartSoloCurrentTrack);
 
 soloBackMenuBtn.addEventListener('click', () => {
-    soloBoard.stop('idle');
-    audio.pauseMusic();
-    showScreen('start');
+    morphSoloModalToStartMenu(soloGameOverMenu);
 });
 
 exitToMenuButton.addEventListener('click', () => {
-    pauseMenu.classList.add('hidden');
-    pauseMenu.classList.remove('flex');
-    audio.pauseMusic();
-
     if (activeMode === 'versus') {
-        stopStateSync();
-        stopVoteCountdown();
-        localBoard.stop('ended');
-        remoteBoard.stop('ended');
         net.send({ type: 'forfeit' });
         net.send({ type: 'leave_room' });
-        audio.startMenuMusic();
-        showScreen('lobby');
+        morphVersusModalToLobby(pauseMenu);
     } else {
-        soloBoard.stop('idle');
-        showScreen('start');
+        morphSoloModalToStartMenu(pauseMenu);
     }
 });
 
@@ -1837,8 +2683,7 @@ rematchBtn.addEventListener('click', () => {
 
 versusLeaveAfterBtn.addEventListener('click', () => {
     net.send({ type: 'leave_room' });
-    audio.startMenuMusic();
-    showScreen('lobby');
+    morphVersusModalToLobby(versusResultMenu);
 });
 
 volumeSlider.addEventListener('input', (e) => {
@@ -1849,12 +2694,15 @@ sfxSwitch.addEventListener('change', (e) => {
     audio.setSfxEnabled(e.target.checked);
 });
 
-autoSliceSwitch.addEventListener('change', (e) => {
-    localStorage.setItem('beatNinjaAutoSlice', String(e.target.checked));
-    soloBoard.setAutoSlice(e.target.checked);
-});
-
 window.addEventListener('resize', () => {
+    if (isMenuMorphing) {
+        clearMenuTransitionState();
+        applyScreenImmediate(currentScreen);
+    }
+    resizeShowLightsCanvas();
+    if (currentScreen === 'room' && currentRoom) {
+        positionRoomModeThumb(currentRoom.gameMode === 'infinite' ? 'infinite' : 'quick', false);
+    }
     if (activeMode === 'solo' || activeMode === 'menu') {
         soloBoard.resize();
     } else if (activeMode === 'versus') {
@@ -1863,7 +2711,7 @@ window.addEventListener('resize', () => {
     }
 });
 
-// ==================== EPILEPSY POPUP & MENU VISUALIZER ====================
+// ==================== EPILEPSY POPUP, MENU VISUALIZER & SHOW LIGHTS ====================
 const VIZ_BAR_COUNT = 24;
 const vizLetterEls = [];
 const vizLetterSmooth = [];
@@ -1871,6 +2719,137 @@ const vizBarEls = [];
 const vizBarSmooth = new Array(VIZ_BAR_COUNT).fill(0);
 let vizBassAvg = 0;
 let vizTitlePunch = 0;
+
+// Calm stage show lights emitting from bottom-left (blue) & bottom-right (red) across menu screens
+const showLightsCtx = menuShowLightsCanvas ? menuShowLightsCanvas.getContext('2d') : null;
+let showLightsW = 0;
+let showLightsH = 0;
+let showLightsTime = 0;
+let showLightsWarmth = 0;
+
+const SHOW_LIGHT_BEAMS = [
+    // Bottom-left blue beams (angles in radians: -PI/2 is straight up, 0 is right)
+    { side: 'left',  rgb: '59, 130, 246',  coreRgb: '147, 197, 253', baseAngle: -1.02, amp1: 0.34, speed1: 0.24, phase1: 0.2,  amp2: 0.14, speed2: 0.13, phase2: 1.4, spread: 0.15,  lenScale: 1.38, baseAlpha: 0.21 },
+    { side: 'left',  rgb: '96, 165, 250',  coreRgb: '219, 234, 254', baseAngle: -0.78, amp1: 0.28, speed1: 0.33, phase1: 2.1,  amp2: 0.11, speed2: 0.18, phase2: 0.5, spread: 0.09,  lenScale: 1.32, baseAlpha: 0.19 },
+    { side: 'left',  rgb: '129, 140, 248', coreRgb: '224, 231, 255', baseAngle: -1.24, amp1: 0.24, speed1: 0.40, phase1: 4.0,  amp2: 0.09, speed2: 0.22, phase2: 2.7, spread: 0.045, lenScale: 1.28, baseAlpha: 0.15 },
+    // Bottom-right red beams (angles in radians: -PI/2 is straight up, -PI is left)
+    { side: 'right', rgb: '239, 68, 68',   coreRgb: '252, 165, 165', baseAngle: -2.12, amp1: 0.34, speed1: 0.22, phase1: 1.7,  amp2: 0.14, speed2: 0.15, phase2: 3.1, spread: 0.15,  lenScale: 1.38, baseAlpha: 0.21 },
+    { side: 'right', rgb: '248, 113, 113', coreRgb: '254, 226, 226', baseAngle: -2.36, amp1: 0.28, speed1: 0.31, phase1: 3.8,  amp2: 0.11, speed2: 0.16, phase2: 1.1, spread: 0.09,  lenScale: 1.32, baseAlpha: 0.19 },
+    { side: 'right', rgb: '244, 63, 94',   coreRgb: '255, 228, 230', baseAngle: -1.90, amp1: 0.24, speed1: 0.38, phase1: 0.6,  amp2: 0.09, speed2: 0.21, phase2: 4.5, spread: 0.045, lenScale: 1.28, baseAlpha: 0.15 }
+];
+
+function resizeShowLightsCanvas() {
+    if (!menuShowLightsCanvas || !showLightsCtx) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(320, window.innerWidth);
+    const h = Math.max(400, window.innerHeight);
+    showLightsW = w;
+    showLightsH = h;
+    menuShowLightsCanvas.width = Math.floor(w * dpr);
+    menuShowLightsCanvas.height = Math.floor(h * dpr);
+    showLightsCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function updateAndDrawShowLights(dtSec) {
+    if (!showLightsCtx || showLightsW <= 0 || showLightsH <= 0) return;
+    if (menuShowLightsBackdrop && menuShowLightsBackdrop.classList.contains('hidden')) return;
+
+    const w = showLightsW;
+    const h = showLightsH;
+    const ctx = showLightsCtx;
+
+    // Calm, steady sweeping motion with only ultra-gentle slow ambient breathing (no flashing/strobing)
+    showLightsTime += dtSec;
+    const viz = audio.getVisualizerData(VIZ_BAR_COUNT);
+    const targetWarmth = Math.min(1, viz.overall * 0.85);
+    showLightsWarmth += (targetWarmth - showLightsWarmth) * Math.min(1, dtSec * 1.4);
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    const diag = Math.hypot(w, h);
+    const t = showLightsTime;
+
+    for (const beam of SHOW_LIGHT_BEAMS) {
+        const isLeft = beam.side === 'left';
+        const ox = isLeft ? -14 : w + 14;
+        const oy = h + 14;
+
+        const angle = beam.baseAngle
+            + Math.sin(t * beam.speed1 + beam.phase1) * beam.amp1
+            + Math.sin(t * beam.speed2 + beam.phase2) * beam.amp2;
+
+        const breath = 0.5 + 0.5 * Math.sin(t * 0.55 + beam.phase1);
+        const alpha = beam.baseAlpha + breath * 0.035 + showLightsWarmth * 0.06;
+
+        const spread = beam.spread;
+        const len = diag * beam.lenScale;
+        const ex = ox + Math.cos(angle) * len;
+        const ey = oy + Math.sin(angle) * len;
+
+        const p1x = ox + Math.cos(angle - spread) * len;
+        const p1y = oy + Math.sin(angle - spread) * len;
+        const p2x = ox + Math.cos(angle + spread) * len;
+        const p2y = oy + Math.sin(angle + spread) * len;
+
+        // Outer soft volumetric spotlight cone
+        const grad = ctx.createLinearGradient(ox, oy, ex, ey);
+        grad.addColorStop(0, `rgba(${beam.coreRgb}, ${(alpha * 1.1).toFixed(3)})`);
+        grad.addColorStop(0.28, `rgba(${beam.rgb}, ${(alpha * 0.72).toFixed(3)})`);
+        grad.addColorStop(0.72, `rgba(${beam.rgb}, ${(alpha * 0.22).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${beam.rgb}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(p1x, p1y);
+        ctx.lineTo(p2x, p2y);
+        ctx.closePath();
+        ctx.fill();
+
+        // Soft inner core shaft
+        const coreSpread = spread * 0.36;
+        const c1x = ox + Math.cos(angle - coreSpread) * len;
+        const c1y = oy + Math.sin(angle - coreSpread) * len;
+        const c2x = ox + Math.cos(angle + coreSpread) * len;
+        const c2y = oy + Math.sin(angle + coreSpread) * len;
+        const coreAlpha = alpha * 0.5;
+
+        const coreGrad = ctx.createLinearGradient(ox, oy, ex, ey);
+        coreGrad.addColorStop(0, `rgba(${beam.coreRgb}, ${coreAlpha.toFixed(3)})`);
+        coreGrad.addColorStop(0.45, `rgba(${beam.coreRgb}, ${(coreAlpha * 0.32).toFixed(3)})`);
+        coreGrad.addColorStop(1, `rgba(${beam.rgb}, 0)`);
+
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.lineTo(c1x, c1y);
+        ctx.lineTo(c2x, c2y);
+        ctx.closePath();
+        ctx.fill();
+    }
+
+    // Gentle steady bottom-corner stage fixture glows
+    const cornerRadius = Math.max(180, Math.min(340, Math.min(w, h) * 0.36));
+    const glowAlpha = 0.26 + showLightsWarmth * 0.08;
+
+    const leftGlow = ctx.createRadialGradient(0, h, 4, 0, h, cornerRadius);
+    leftGlow.addColorStop(0, `rgba(191, 219, 254, ${glowAlpha.toFixed(3)})`);
+    leftGlow.addColorStop(0.32, `rgba(59, 130, 246, ${(glowAlpha * 0.55).toFixed(3)})`);
+    leftGlow.addColorStop(1, 'rgba(59, 130, 246, 0)');
+    ctx.fillStyle = leftGlow;
+    ctx.fillRect(0, h - cornerRadius * 1.2, cornerRadius * 1.2, cornerRadius * 1.2);
+
+    const rightGlow = ctx.createRadialGradient(w, h, 4, w, h, cornerRadius);
+    rightGlow.addColorStop(0, `rgba(254, 202, 202, ${glowAlpha.toFixed(3)})`);
+    rightGlow.addColorStop(0.32, `rgba(239, 68, 68, ${(glowAlpha * 0.55).toFixed(3)})`);
+    rightGlow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = rightGlow;
+    ctx.fillRect(w - cornerRadius * 1.2, h - cornerRadius * 1.2, cornerRadius * 1.2, cornerRadius * 1.2);
+
+    ctx.restore();
+}
 
 function initMenuVisualizer() {
     if (menuTitle) {
@@ -1920,7 +2899,7 @@ function initMenuVisualizer() {
 }
 
 function updateMenuVisualizer(dtSec) {
-    if (activeMode !== 'menu' || startMenu.classList.contains('hidden')) return;
+    if (activeMode !== 'menu' || isMenuMorphing || startMenu.classList.contains('hidden')) return;
 
     const viz = audio.getVisualizerData(VIZ_BAR_COUNT);
     const decay = Math.min(1, dtSec * 14);
@@ -1980,6 +2959,7 @@ function dismissEpilepsyOverlay() {
         epilepsyOverlay.classList.add('opacity-0', 'pointer-events-none');
         setTimeout(() => epilepsyOverlay.classList.add('hidden'), 300);
     }
+    syncBmcWidgetVisibility();
 }
 
 if (epilepsyAcceptBtn) {
@@ -1998,6 +2978,7 @@ function gameLoop(now) {
     lastFrameTime = now;
 
     if (activeMode === 'solo' || activeMode === 'menu') {
+        updateAndDrawShowLights(dtSec);
         soloBoard.update(dtSec);
         soloBoard.draw();
         if (activeMode === 'menu') {
@@ -2022,12 +3003,13 @@ function gameLoop(now) {
 
 // ==================== INIT ====================
 initMenuVisualizer();
+resizeShowLightsCanvas();
 updateLobbyModeButtons();
 showScreen('start');
 net.connect();
 loadCustomMaps().then(maps => {
     customMaps = maps;
-    if (!soloSelectMenu.classList.contains('hidden')) {
+    if (currentScreen === 'soloSelect') {
         buildSoloTrackList();
     }
 });

@@ -138,6 +138,8 @@ export class BeatNinjaBoard {
         this.worldWidth = options.worldWidth || VERSUS_WIDTH;
         this.worldHeight = options.worldHeight || VERSUS_HEIGHT;
         this.autoSizeToContainer = Boolean(options.autoSizeToContainer);
+        this.fixedWidth = Number(options.fixedWidth) || 0;
+        this.boundsElement = options.boundsElement || null;
 
         this.state = 'idle'; // 'idle' | 'playing' | 'paused' | 'ended'
         this.track = null;
@@ -176,7 +178,6 @@ export class BeatNinjaBoard {
         this.pendingNetworkEvents = [];
 
         this.isSwiping = false;
-        this.isAutoSliceEnabled = false;
 
         // Screen shake
         this.shakeDuration = 0;
@@ -220,6 +221,20 @@ export class BeatNinjaBoard {
             this.worldHeight = h;
             this.canvas.width = Math.floor(w * dpr);
             this.canvas.height = Math.floor(h * dpr);
+            this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        } else if (this.fixedWidth > 0) {
+            // Full top-to-bottom window height, fixed maximum width (e.g. 600px) centered on desktop.
+            const boundsEl = this.boundsElement || this.canvas.parentElement;
+            const availW = boundsEl && boundsEl.clientWidth > 0 ? boundsEl.clientWidth : window.innerWidth;
+            const availH = boundsEl && boundsEl.clientHeight > 0 ? boundsEl.clientHeight : window.innerHeight;
+            const w = Math.max(320, Math.min(this.fixedWidth, availW));
+            const h = Math.max(400, availH);
+            this.worldWidth = w;
+            this.worldHeight = h;
+            this.canvas.width = Math.floor(w * dpr);
+            this.canvas.height = Math.floor(h * dpr);
+            this.canvas.style.width = `${Math.floor(w)}px`;
+            this.canvas.style.height = `${Math.floor(h)}px`;
             this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         } else {
             this.canvas.width = Math.floor(this.worldWidth * dpr);
@@ -267,7 +282,7 @@ export class BeatNinjaBoard {
         this.loopCount = 0;
         this.speedMultiplier = 1.0;
 
-        this.isSwiping = this.isAutoSliceEnabled && this.mode === 'solo';
+        this.isSwiping = false;
         this.shakeDuration = 0;
         this.shakeMagnitude = 0;
         this.shakeElapsed = 0;
@@ -335,7 +350,7 @@ export class BeatNinjaBoard {
     resume() {
         if (this.state !== 'paused') return;
         this.state = 'playing';
-        this.isSwiping = this.isAutoSliceEnabled && this.mode === 'solo';
+        this.isSwiping = false;
         this.swipeTrail = [];
         this.lastPointerPos = null;
     }
@@ -343,13 +358,6 @@ export class BeatNinjaBoard {
     stop(finalState = 'ended') {
         this.state = finalState;
         this.isSwiping = false;
-        this.swipeTrail = [];
-        this.lastPointerPos = null;
-    }
-
-    setAutoSlice(enabled) {
-        this.isAutoSliceEnabled = this.mode === 'solo' ? Boolean(enabled) : false;
-        this.isSwiping = this.isAutoSliceEnabled && this.state === 'playing';
         this.swipeTrail = [];
         this.lastPointerPos = null;
     }
@@ -1046,53 +1054,54 @@ export class BeatNinjaBoard {
     }
 
     bindInput() {
-        const start = (e) => {
-            if (this.state !== 'playing' || this.isAutoSliceEnabled) return;
+        const pushPointAndSlice = (pt) => {
+            const prev = this.lastPointerPos || pt;
+            if (this.swipeTrail.length === 0 && this.lastPointerPos) {
+                this.swipeTrail.push({ x: prev.x, y: prev.y, age: 0 });
+            }
+            this.swipeTrail.push({ x: pt.x, y: pt.y, age: 0 });
+            if (this.swipeTrail.length > 22) {
+                this.swipeTrail.shift();
+            }
+            this.lastPointerPos = pt;
+            this.checkSlice(prev.x, prev.y, pt.x, pt.y);
+        };
+
+        // Desktop mouse: always-on hover slicing in both Solo and Versus (no click needed)
+        this.canvas.addEventListener('mousedown', () => {
+            if (this.audio) this.audio.ensureContext();
+        });
+        this.canvas.addEventListener('mousemove', (e) => {
+            if (this.state !== 'playing') return;
+            pushPointAndSlice(this.getCanvasCoords(e));
+        });
+        this.canvas.addEventListener('mouseleave', () => {
+            this.lastPointerPos = null;
+            this.swipeTrail = [];
+        });
+
+        // Touch fallback (for touchscreen laptops / tablets on desktop view)
+        const touchStart = (e) => {
+            if (this.state !== 'playing') return;
             if (this.audio) this.audio.ensureContext();
             this.isSwiping = true;
             const pt = this.getCanvasCoords(e);
             this.lastPointerPos = pt;
             this.swipeTrail = [{ x: pt.x, y: pt.y, age: 0 }];
         };
-
-        const move = (e) => {
-            if (this.state !== 'playing') return;
-            if (this.isAutoSliceEnabled || this.isSwiping) {
-                if (e.cancelable) e.preventDefault();
-                const pt = this.getCanvasCoords(e);
-                const prev = this.lastPointerPos || pt;
-                if (this.swipeTrail.length === 0 && this.lastPointerPos) {
-                    this.swipeTrail.push({ x: prev.x, y: prev.y, age: 0 });
-                }
-                this.swipeTrail.push({ x: pt.x, y: pt.y, age: 0 });
-                if (this.swipeTrail.length > 22) {
-                    this.swipeTrail.shift();
-                }
-                this.lastPointerPos = pt;
-                this.checkSlice(prev.x, prev.y, pt.x, pt.y);
-            }
+        const touchMove = (e) => {
+            if (this.state !== 'playing' || !this.isSwiping) return;
+            if (e.cancelable) e.preventDefault();
+            pushPointAndSlice(this.getCanvasCoords(e));
         };
-
-        const end = () => {
-            if (this.isAutoSliceEnabled) return;
+        const touchEnd = () => {
             this.isSwiping = false;
             this.lastPointerPos = null;
         };
 
-        this.canvas.addEventListener('mousedown', start);
-        this.canvas.addEventListener('mousemove', move);
-        window.addEventListener('mouseup', end);
-        this.canvas.addEventListener('mouseleave', () => {
-            this.lastPointerPos = null;
-            if (this.isAutoSliceEnabled) {
-                this.swipeTrail = [];
-            } else {
-                this.isSwiping = false;
-            }
-        });
-        this.canvas.addEventListener('touchstart', start, { passive: false });
-        this.canvas.addEventListener('touchmove', move, { passive: false });
-        this.canvas.addEventListener('touchend', end);
-        this.canvas.addEventListener('touchcancel', end);
+        this.canvas.addEventListener('touchstart', touchStart, { passive: false });
+        this.canvas.addEventListener('touchmove', touchMove, { passive: false });
+        this.canvas.addEventListener('touchend', touchEnd);
+        this.canvas.addEventListener('touchcancel', touchEnd);
     }
 }
