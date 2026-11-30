@@ -777,7 +777,126 @@ export function convertBeatSaberChart(chartJson, baseBpm, songTimeOffset = 0, di
     };
 }
 
-function parseInfoDat(infoJson) {
+const DEFAULT_LEFT_BLOCK_COLOR = '#ef4444';
+const DEFAULT_RIGHT_BLOCK_COLOR = '#3b82f6';
+
+export function parseBeatSaberColorToHex(raw) {
+    if (!raw) return null;
+
+    if (typeof raw === 'string') {
+        const cleaned = raw.trim().replace(/^#/, '');
+        if (/^[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(cleaned)) {
+            return `#${cleaned.slice(0, 6).toLowerCase()}`;
+        }
+        if (/^[0-9a-fA-F]{3,4}$/.test(cleaned)) {
+            const [r, g, b] = cleaned;
+            return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+        }
+        return null;
+    }
+
+    let r;
+    let g;
+    let b;
+    if (Array.isArray(raw) && raw.length >= 3) {
+        r = Number(raw[0]);
+        g = Number(raw[1]);
+        b = Number(raw[2]);
+    } else if (typeof raw === 'object') {
+        r = Number(raw.r ?? raw.R);
+        g = Number(raw.g ?? raw.G);
+        b = Number(raw.b ?? raw.B);
+    } else {
+        return null;
+    }
+
+    if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) {
+        return null;
+    }
+
+    const maxVal = Math.max(r, g, b);
+    const isByteScale = maxVal > 2 && Number.isInteger(r) && Number.isInteger(g) && Number.isInteger(b);
+    const toByte = (v) => {
+        const scaled = isByteScale ? v : v * 255;
+        return Math.max(0, Math.min(255, Math.round(scaled)));
+    };
+
+    const hex = [toByte(r), toByte(g), toByte(b)]
+        .map(v => v.toString(16).padStart(2, '0'))
+        .join('');
+    return `#${hex}`;
+}
+
+function extractDifficultyBlockColors(infoJson, diffRaw, isV4) {
+    let leftHex = null;
+    let rightHex = null;
+
+    const applyPair = (leftRaw, rightRaw) => {
+        if (!leftHex) leftHex = parseBeatSaberColorToHex(leftRaw);
+        if (!rightHex) rightHex = parseBeatSaberColorToHex(rightRaw);
+    };
+
+    if (isV4) {
+        // 1. Per-difficulty customData (Chroma / SongCore)
+        const dcd = diffRaw?.customData || diffRaw?._customData;
+        if (dcd) {
+            applyPair(dcd._colorLeft ?? dcd.colorLeft, dcd._colorRight ?? dcd.colorRight);
+        }
+
+        // 2. Official Beat Saber v4 colorSchemes
+        if ((!leftHex || !rightHex) && Array.isArray(infoJson?.colorSchemes)) {
+            let scheme = null;
+            if (typeof diffRaw?.colorSchemeName === 'string' && diffRaw.colorSchemeName) {
+                scheme = infoJson.colorSchemes.find(s => s?.colorSchemeName === diffRaw.colorSchemeName) || null;
+            }
+            if (!scheme) {
+                const idx = diffRaw?.colorSchemeIndex ?? diffRaw?.beatmapColorSchemeIdx;
+                if (Number.isInteger(idx) && idx >= 0 && idx < infoJson.colorSchemes.length) {
+                    scheme = infoJson.colorSchemes[idx];
+                }
+            }
+            if (scheme && scheme.useOverride !== false) {
+                const cs = scheme.colorScheme || scheme;
+                applyPair(cs.saberAColor, cs.saberBColor);
+            }
+        }
+
+        // 3. Top-level Info.dat customData fallback
+        const icd = infoJson?.customData || infoJson?._customData;
+        if ((!leftHex || !rightHex) && icd) {
+            applyPair(icd._colorLeft ?? icd.colorLeft, icd._colorRight ?? icd.colorRight);
+        }
+    } else {
+        // 1. Per-difficulty _customData (SongCore / Chroma — very common on BeatSaver)
+        const dcd = diffRaw?._customData || diffRaw?.customData;
+        if (dcd) {
+            applyPair(dcd._colorLeft ?? dcd.colorLeft, dcd._colorRight ?? dcd.colorRight);
+        }
+
+        // 2. Official Beat Saber v3 _colorSchemes
+        if ((!leftHex || !rightHex) && Array.isArray(infoJson?._colorSchemes)) {
+            const idx = diffRaw?._beatmapColorSchemeIdx ?? diffRaw?._colorSchemeIdx;
+            if (Number.isInteger(idx) && idx >= 0 && idx < infoJson._colorSchemes.length) {
+                const entry = infoJson._colorSchemes[idx];
+                if (entry && entry.useOverride !== false) {
+                    const cs = entry.colorScheme || entry;
+                    applyPair(cs.saberAColor, cs.saberBColor);
+                }
+            }
+        }
+
+        // 3. Top-level Info.dat _customData fallback
+        const icd = infoJson?._customData || infoJson?.customData;
+        if ((!leftHex || !rightHex) && icd) {
+            applyPair(icd._colorLeft ?? icd.colorLeft, icd._colorRight ?? icd.colorRight);
+        }
+    }
+
+    if (!leftHex && !rightHex) return null;
+    return [leftHex || DEFAULT_LEFT_BLOCK_COLOR, rightHex || DEFAULT_RIGHT_BLOCK_COLOR];
+}
+
+export function parseInfoDat(infoJson) {
     // Beat Saber v4 Info.dat
     if (typeof infoJson.version === 'string' && infoJson.version.startsWith('4.')) {
         const song = infoJson.song || {};
@@ -787,7 +906,8 @@ function parseInfoDat(infoJson) {
             difficulty: d.difficulty || 'Expert',
             difficultyRank: DIFFICULTY_ORDER[d.difficulty] || 5,
             filename: d.beatmapDataFilename,
-            customLabel: d.customData?.difficultyLabel || ''
+            customLabel: d.customData?.difficultyLabel || '',
+            blockColors: extractDifficultyBlockColors(infoJson, d, true)
         }));
 
         const mappers = diffs.length > 0 && Array.isArray(infoJson.difficultyBeatmaps?.[0]?.beatmapAuthors?.mappers)
@@ -819,7 +939,8 @@ function parseInfoDat(infoJson) {
                 difficulty: d._difficulty || 'Expert',
                 difficultyRank: Number(d._difficultyRank) || DIFFICULTY_ORDER[d._difficulty] || 5,
                 filename: d._beatmapFilename,
-                customLabel: d._customData?._difficultyLabel || ''
+                customLabel: d._customData?._difficultyLabel || '',
+                blockColors: extractDifficultyBlockColors(infoJson, d, false)
             });
         }
     }
@@ -923,6 +1044,18 @@ export async function parseBeatSaverZip(file) {
         const converted = convertBeatSaberChart(chartJson, meta.exactBpm, meta.songTimeOffset, diff.difficulty);
         if (converted.noteCount === 0) continue;
 
+        let blockColors = diff.blockColors || null;
+        if (!blockColors) {
+            const ccd = chartJson?._customData || chartJson?.customData;
+            if (ccd) {
+                const lHex = parseBeatSaberColorToHex(ccd._colorLeft ?? ccd.colorLeft);
+                const rHex = parseBeatSaberColorToHex(ccd._colorRight ?? ccd.colorRight);
+                if (lHex || rHex) {
+                    blockColors = [lHex || DEFAULT_LEFT_BLOCK_COLOR, rHex || DEFAULT_RIGHT_BLOCK_COLOR];
+                }
+            }
+        }
+
         const key = `${diff.characteristic}:${diff.difficulty}`;
         parsedDifficulties.push({
             key,
@@ -931,6 +1064,7 @@ export async function parseBeatSaverZip(file) {
             difficultyRank: diff.difficultyRank,
             customLabel: diff.customLabel,
             accent: DIFFICULTY_ACCENTS[diff.difficulty] || '#38bdf8',
+            blockColors,
             noteCount: converted.noteCount,
             bombCount: converted.bombCount,
             heartCount: converted.heartCount,
@@ -1012,6 +1146,9 @@ export function buildPlayableCustomTrack(customMap, difficultyKey = null, option
         characteristic: diff.characteristic,
         customLabel: diff.customLabel || '',
         accent: diff.accent,
+        blockColors: Array.isArray(diff.blockColors) && diff.blockColors.length === 2
+            ? [diff.blockColors[0], diff.blockColors[1]]
+            : null,
         noteCount,
         bombCount,
         heartCount,

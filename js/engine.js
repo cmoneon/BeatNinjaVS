@@ -143,6 +143,7 @@ export class BeatNinjaBoard {
 
         this.state = 'idle'; // 'idle' | 'playing' | 'paused' | 'ended'
         this.track = null;
+        this.customBlockColors = null; // Optional [leftHex, rightHex] user override for Solo mode
 
         // Gameplay stats
         this.score = 0;
@@ -366,6 +367,37 @@ export class BeatNinjaBoard {
         return this.mode === 'versus' || this.mode === 'mirror';
     }
 
+    getNormalBlockColor(colorIndex) {
+        const idx = colorIndex === 1 ? 1 : 0;
+        if (this.mode === 'solo') {
+            if (Array.isArray(this.customBlockColors) && this.customBlockColors[idx]) {
+                return this.customBlockColors[idx];
+            }
+            if (Array.isArray(this.track?.blockColors) && this.track.blockColors[idx]) {
+                return this.track.blockColors[idx];
+            }
+        }
+        return COLORS[idx] || COLORS[0];
+    }
+
+    setCustomBlockColors(colors) {
+        if (Array.isArray(colors) && colors.length >= 2 && colors[0] && colors[1]) {
+            this.customBlockColors = [colors[0], colors[1]];
+        } else {
+            this.customBlockColors = null;
+        }
+        if (this.mode === 'solo' && this.blocks.length > 0) {
+            for (const b of this.blocks) {
+                if (b.type === 'normal') {
+                    b.color = this.getNormalBlockColor(b.colorIndex);
+                }
+            }
+            if (this.state === 'paused' || this.state === 'playing') {
+                this.draw();
+            }
+        }
+    }
+
     emitHud() {
         if (this.callbacks.onHudUpdate) {
             this.callbacks.onHudUpdate({
@@ -390,7 +422,7 @@ export class BeatNinjaBoard {
         const direction = type === 'normal' ? (note.dir || 'down') : null;
         const colorIndex = note.c || 0;
 
-        let color = COLORS[colorIndex];
+        let color = this.getNormalBlockColor(colorIndex);
         if (type === 'bomb') color = this.isVersusMode() ? '#f97316' : '#facc15';
         if (type === 'heart') color = '#f472b6';
 

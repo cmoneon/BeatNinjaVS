@@ -1,7 +1,7 @@
-import { AudioController } from './audio.js?v=14';
-import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=14';
-import { NetworkClient } from './network.js?v=14';
-import { TRACKS, getTrackById } from './beatmaps.js?v=14';
+import { AudioController } from './audio.js?v=20';
+import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=20';
+import { NetworkClient } from './network.js?v=20';
+import { TRACKS, getTrackById } from './beatmaps.js?v=20';
 import {
     DEFAULT_CUSTOM_MAP_OPTIONS,
     normalizeCustomMapOptions,
@@ -13,7 +13,7 @@ import {
     deleteCustomMap,
     hydrateCustomMap,
     revokeCustomMapUrls
-} from './beatsaber.js?v=14';
+} from './beatsaber.js?v=20';
 
 // ==================== DOM REFERENCES ====================
 const soloView = document.getElementById('soloView');
@@ -143,6 +143,13 @@ const pauseTitle = document.getElementById('pauseTitle');
 const resumeButton = document.getElementById('resumeButton');
 const restartFromPauseButton = document.getElementById('restartFromPauseButton');
 const exitToMenuButton = document.getElementById('exitToMenuButton');
+const blockColorsRow = document.getElementById('blockColorsRow');
+const blockColorsResetBtn = document.getElementById('blockColorsResetBtn');
+const blockColorLeftInput = document.getElementById('blockColorLeftInput');
+const blockColorRightInput = document.getElementById('blockColorRightInput');
+const blockColorLeftSwatch = document.getElementById('blockColorLeftSwatch');
+const blockColorRightSwatch = document.getElementById('blockColorRightSwatch');
+const blockColorsHint = document.getElementById('blockColorsHint');
 const sfxSwitch = document.getElementById('sfxSwitch');
 const volumeSlider = document.getElementById('volumeSlider');
 
@@ -276,17 +283,17 @@ function openCustomMapOptionsModal(customMap) {
     if (!customMap || !customMapOptionsModal) return;
     editingCustomMapId = customMap.id;
     renderCustomMapOptionsModal();
-    customMapOptionsModal.classList.remove('hidden');
+    openModalFade(customMapOptionsModal, true);
 }
 
 function closeCustomMapOptionsModal() {
-    if (!customMapOptionsModal || customMapOptionsModal.classList.contains('hidden')) return;
+    if (!customMapOptionsModal || customMapOptionsModal.classList.contains('hidden') || customMapOptionsModal.classList.contains('modal-fade-out')) return;
     const customMap = getEditingCustomMap();
     if (customMap) {
         saveCustomMap(customMap);
     }
     editingCustomMapId = null;
-    customMapOptionsModal.classList.add('hidden');
+    closeModalFade(customMapOptionsModal, { removeFlex: false });
 }
 let pendingRoomFromUrl = new URLSearchParams(window.location.search).get('room');
 let stateSyncTimer = null;
@@ -541,8 +548,9 @@ function clearMenuTransitionState() {
     if (soloHud) {
         soloHud.classList.remove('solo-hud-fade-in');
     }
-    for (const modal of [pauseMenu, soloGameOverMenu, versusResultMenu, songVoteOverlay, voteResultOverlay, countdownOverlay]) {
+    for (const modal of [pauseMenu, customMapOptionsModal, soloGameOverMenu, versusResultMenu, songVoteOverlay, voteResultOverlay, countdownOverlay]) {
         if (!modal) continue;
+        cancelModalFadeTimer(modal);
         modal.classList.remove('modal-fade-in', 'modal-fade-out');
         modal.style.backgroundColor = '';
         modal.style.transition = '';
@@ -565,8 +573,20 @@ function clearMenuTransitionState() {
     }
 }
 
+const modalFadeTimers = new WeakMap();
+
+function cancelModalFadeTimer(overlay) {
+    if (!overlay) return;
+    const timer = modalFadeTimers.get(overlay);
+    if (timer) {
+        clearTimeout(timer);
+        modalFadeTimers.delete(overlay);
+    }
+}
+
 function openModalFade(overlay, useFlex = true) {
     if (!overlay) return;
+    cancelModalFadeTimer(overlay);
     overlay.style.backgroundColor = '';
     overlay.style.transition = '';
     overlay.style.pointerEvents = '';
@@ -582,6 +602,28 @@ function openModalFade(overlay, useFlex = true) {
         void overlay.offsetWidth;
         overlay.classList.add('modal-fade-in');
     }
+}
+
+function closeModalFade(overlay, { removeFlex = false, onComplete = null, durationMs = 220 } = {}) {
+    if (!overlay || overlay.classList.contains('hidden') || overlay.classList.contains('modal-fade-out')) return;
+    cancelModalFadeTimer(overlay);
+    const finish = () => {
+        modalFadeTimers.delete(overlay);
+        overlay.classList.add('hidden');
+        overlay.classList.remove('modal-fade-in', 'modal-fade-out');
+        if (removeFlex) overlay.classList.remove('flex');
+        if (typeof onComplete === 'function') onComplete();
+    };
+    const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReducedMotion) {
+        finish();
+        return;
+    }
+    overlay.classList.remove('modal-fade-in', 'modal-fade-out');
+    void overlay.offsetWidth;
+    overlay.classList.add('modal-fade-out');
+    const timer = setTimeout(finish, durationMs);
+    modalFadeTimers.set(overlay, timer);
 }
 
 function fadeOutOverlay(overlay, durationMs = 220) {
@@ -1795,6 +1837,62 @@ function restartSoloCurrentTrack() {
     startSolo(currentSoloTrack);
 }
 
+const DEFAULT_SOLO_BLOCK_COLORS = ['#ef4444', '#3b82f6'];
+const SOLO_BLOCK_COLORS_STORAGE_KEY = 'beatNinjaSoloBlockColors';
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+let soloBlockColorsOverride = null;
+try {
+    const savedColors = JSON.parse(localStorage.getItem(SOLO_BLOCK_COLORS_STORAGE_KEY) || 'null');
+    if (savedColors && HEX_COLOR_RE.test(savedColors.left) && HEX_COLOR_RE.test(savedColors.right)) {
+        soloBlockColorsOverride = [savedColors.left.toLowerCase(), savedColors.right.toLowerCase()];
+    }
+} catch {
+    soloBlockColorsOverride = null;
+}
+
+function syncSoloBlockColorsUI() {
+    const hasOverride = Array.isArray(soloBlockColorsOverride);
+    const hasLevelColors = activeMode === 'solo' && Array.isArray(currentSoloTrack?.blockColors) && currentSoloTrack.blockColors.length === 2;
+    const activePair = hasOverride
+        ? soloBlockColorsOverride
+        : (hasLevelColors ? currentSoloTrack.blockColors : DEFAULT_SOLO_BLOCK_COLORS);
+
+    if (blockColorLeftInput) blockColorLeftInput.value = activePair[0];
+    if (blockColorRightInput) blockColorRightInput.value = activePair[1];
+    if (blockColorLeftSwatch) blockColorLeftSwatch.style.backgroundColor = activePair[0];
+    if (blockColorRightSwatch) blockColorRightSwatch.style.backgroundColor = activePair[1];
+    if (blockColorsResetBtn) blockColorsResetBtn.classList.toggle('hidden', !hasOverride);
+    if (blockColorsHint) {
+        if (hasOverride) {
+            blockColorsHint.textContent = 'Custom colors applied to all Solo tracks';
+        } else if (hasLevelColors) {
+            blockColorsHint.textContent = "Using this Beat Saber map's level colors";
+        } else {
+            blockColorsHint.textContent = 'Default (Beat Saber maps use level colors)';
+        }
+    }
+}
+
+function applySoloBlockColors(colors) {
+    if (Array.isArray(colors) && HEX_COLOR_RE.test(colors[0]) && HEX_COLOR_RE.test(colors[1])) {
+        soloBlockColorsOverride = [colors[0].toLowerCase(), colors[1].toLowerCase()];
+        try {
+            localStorage.setItem(SOLO_BLOCK_COLORS_STORAGE_KEY, JSON.stringify({
+                left: soloBlockColorsOverride[0],
+                right: soloBlockColorsOverride[1]
+            }));
+        } catch {}
+    } else {
+        soloBlockColorsOverride = null;
+        try {
+            localStorage.removeItem(SOLO_BLOCK_COLORS_STORAGE_KEY);
+        } catch {}
+    }
+    soloBoard.setCustomBlockColors(soloBlockColorsOverride);
+    syncSoloBlockColorsUI();
+}
+
 function pauseSolo() {
     if (activeMode !== 'solo' || soloBoard.state !== 'playing') return;
     soloBoard.pause();
@@ -1804,6 +1902,8 @@ function pauseSolo() {
     resumeButton.classList.remove('hidden');
     restartFromPauseButton.classList.remove('hidden');
     exitToMenuButton.classList.remove('hidden');
+    if (blockColorsRow) blockColorsRow.classList.remove('hidden');
+    syncSoloBlockColorsUI();
     exitToMenuButton.textContent = 'Back to Main Menu';
     resumeButton.textContent = 'Resume';
     openModalFade(pauseMenu, true);
@@ -1815,17 +1915,24 @@ function openSoloSelectSettings() {
     resumeButton.classList.remove('hidden');
     restartFromPauseButton.classList.add('hidden');
     exitToMenuButton.classList.add('hidden');
+    if (blockColorsRow) blockColorsRow.classList.remove('hidden');
+    syncSoloBlockColorsUI();
     openModalFade(pauseMenu, true);
 }
 
 function resumeGameModal() {
-    pauseMenu.classList.add('hidden');
-    pauseMenu.classList.remove('flex', 'modal-fade-in');
-    if (activeMode === 'solo') {
-        soloBoard.resume();
-        soloHud.classList.remove('hidden');
-        audio.resumeMusic();
-    }
+    closeModalFade(pauseMenu, {
+        removeFlex: true,
+        onComplete: () => {
+            if (activeMode === 'solo' && soloBoard.state === 'paused') {
+                soloBoard.resume();
+                soloHud.classList.remove('hidden', 'solo-hud-fade-in');
+                void soloHud.offsetWidth;
+                soloHud.classList.add('solo-hud-fade-in');
+                audio.resumeMusic();
+            }
+        }
+    });
 }
 
 function openVersusSettings() {
@@ -1835,6 +1942,7 @@ function openVersusSettings() {
     resumeButton.classList.remove('hidden');
     restartFromPauseButton.classList.add('hidden');
     exitToMenuButton.classList.remove('hidden');
+    if (blockColorsRow) blockColorsRow.classList.add('hidden');
     exitToMenuButton.textContent = 'Forfeit & Leave Match';
     openModalFade(pauseMenu, true);
 }
@@ -2651,9 +2759,12 @@ soloPauseBtn.addEventListener('click', pauseSolo);
 resumeButton.addEventListener('click', resumeGameModal);
 
 restartFromPauseButton.addEventListener('click', () => {
-    pauseMenu.classList.add('hidden');
-    pauseMenu.classList.remove('flex');
-    restartSoloCurrentTrack();
+    closeModalFade(pauseMenu, {
+        removeFlex: true,
+        onComplete: () => {
+            restartSoloCurrentTrack();
+        }
+    });
 });
 
 soloRestartBtn.addEventListener('click', restartSoloCurrentTrack);
@@ -2693,6 +2804,24 @@ volumeSlider.addEventListener('input', (e) => {
 sfxSwitch.addEventListener('change', (e) => {
     audio.setSfxEnabled(e.target.checked);
 });
+
+const onSoloBlockColorInput = () => {
+    if (!blockColorLeftInput || !blockColorRightInput) return;
+    applySoloBlockColors([blockColorLeftInput.value, blockColorRightInput.value]);
+};
+if (blockColorLeftInput) {
+    blockColorLeftInput.addEventListener('input', onSoloBlockColorInput);
+    blockColorLeftInput.addEventListener('change', onSoloBlockColorInput);
+}
+if (blockColorRightInput) {
+    blockColorRightInput.addEventListener('input', onSoloBlockColorInput);
+    blockColorRightInput.addEventListener('change', onSoloBlockColorInput);
+}
+if (blockColorsResetBtn) {
+    blockColorsResetBtn.addEventListener('click', () => {
+        applySoloBlockColors(null);
+    });
+}
 
 window.addEventListener('resize', () => {
     if (isMenuMorphing) {
@@ -3002,6 +3131,8 @@ function gameLoop(now) {
 }
 
 // ==================== INIT ====================
+soloBoard.setCustomBlockColors(soloBlockColorsOverride);
+syncSoloBlockColorsUI();
 initMenuVisualizer();
 resizeShowLightsCanvas();
 updateLobbyModeButtons();

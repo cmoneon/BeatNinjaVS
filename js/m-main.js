@@ -1,7 +1,7 @@
-import { AudioController } from './m-audio.js?v=1';
-import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './m-engine.js?v=1';
-import { NetworkClient } from './network.js?v=6';
-import { TRACKS, getTrackById } from './beatmaps.js?v=6';
+import { AudioController } from './m-audio.js?v=4';
+import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './m-engine.js?v=4';
+import { NetworkClient } from './network.js?v=20';
+import { TRACKS, getTrackById } from './beatmaps.js?v=20';
 import {
     DEFAULT_CUSTOM_MAP_OPTIONS,
     normalizeCustomMapOptions,
@@ -13,7 +13,7 @@ import {
     deleteCustomMap,
     hydrateCustomMap,
     revokeCustomMapUrls
-} from './beatsaber.js?v=6';
+} from './beatsaber.js?v=20';
 
 // ==================== DOM REFERENCES ====================
 const soloView = document.getElementById('soloView');
@@ -151,6 +151,13 @@ const restartFromPauseButton = document.getElementById('restartFromPauseButton')
 const exitToMenuButton = document.getElementById('exitToMenuButton');
 const autoSliceRow = document.getElementById('autoSliceRow');
 const autoSliceSwitch = document.getElementById('autoSliceSwitch');
+const blockColorsRow = document.getElementById('blockColorsRow');
+const blockColorsResetBtn = document.getElementById('blockColorsResetBtn');
+const blockColorLeftInput = document.getElementById('blockColorLeftInput');
+const blockColorRightInput = document.getElementById('blockColorRightInput');
+const blockColorLeftSwatch = document.getElementById('blockColorLeftSwatch');
+const blockColorRightSwatch = document.getElementById('blockColorRightSwatch');
+const blockColorsHint = document.getElementById('blockColorsHint');
 const sfxSwitch = document.getElementById('sfxSwitch');
 const volumeSlider = document.getElementById('volumeSlider');
 
@@ -180,6 +187,7 @@ const audio = new AudioController(document.getElementById('backgroundMusic'));
 const net = new NetworkClient();
 
 let activeMode = 'menu'; // 'menu' | 'solo' | 'versus'
+let currentScreen = 'start';
 let epilepsyDismissed = false;
 let trackHighScores = {};
 try {
@@ -493,7 +501,20 @@ function clearSoloCountdown() {
     }
 }
 
+function syncBmcWidgetVisibility() {
+    const shouldShow = currentScreen === 'start' && epilepsyDismissed;
+    document.body.classList.toggle('bmc-visible', shouldShow);
+    if (!shouldShow) {
+        const bmcIframe = document.getElementById('bmc-iframe');
+        const bmcOverlay = bmcIframe?.parentElement;
+        if (bmcOverlay && bmcOverlay.style.width === '100%') {
+            bmcOverlay.click();
+        }
+    }
+}
+
 function showScreen(screen) {
+    currentScreen = screen;
     if (screen !== 'solo') {
         clearSoloCountdown();
     }
@@ -520,6 +541,7 @@ function showScreen(screen) {
     if (patchNotesWidget) {
         patchNotesWidget.classList.toggle('hidden', screen !== 'start');
     }
+    syncBmcWidgetVisibility();
     if (gestureInfoModal) {
         gestureInfoModal.classList.add('hidden');
     }
@@ -1006,6 +1028,62 @@ function restartSoloCurrentTrack() {
     startSolo(currentSoloTrack);
 }
 
+const DEFAULT_SOLO_BLOCK_COLORS = ['#ef4444', '#3b82f6'];
+const SOLO_BLOCK_COLORS_STORAGE_KEY = 'beatNinjaSoloBlockColors';
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+let soloBlockColorsOverride = null;
+try {
+    const savedColors = JSON.parse(localStorage.getItem(SOLO_BLOCK_COLORS_STORAGE_KEY) || 'null');
+    if (savedColors && HEX_COLOR_RE.test(savedColors.left) && HEX_COLOR_RE.test(savedColors.right)) {
+        soloBlockColorsOverride = [savedColors.left.toLowerCase(), savedColors.right.toLowerCase()];
+    }
+} catch {
+    soloBlockColorsOverride = null;
+}
+
+function syncSoloBlockColorsUI() {
+    const hasOverride = Array.isArray(soloBlockColorsOverride);
+    const hasLevelColors = activeMode === 'solo' && Array.isArray(currentSoloTrack?.blockColors) && currentSoloTrack.blockColors.length === 2;
+    const activePair = hasOverride
+        ? soloBlockColorsOverride
+        : (hasLevelColors ? currentSoloTrack.blockColors : DEFAULT_SOLO_BLOCK_COLORS);
+
+    if (blockColorLeftInput) blockColorLeftInput.value = activePair[0];
+    if (blockColorRightInput) blockColorRightInput.value = activePair[1];
+    if (blockColorLeftSwatch) blockColorLeftSwatch.style.backgroundColor = activePair[0];
+    if (blockColorRightSwatch) blockColorRightSwatch.style.backgroundColor = activePair[1];
+    if (blockColorsResetBtn) blockColorsResetBtn.classList.toggle('hidden', !hasOverride);
+    if (blockColorsHint) {
+        if (hasOverride) {
+            blockColorsHint.textContent = 'Custom colors applied to all Solo tracks';
+        } else if (hasLevelColors) {
+            blockColorsHint.textContent = "Using this Beat Saber map's level colors";
+        } else {
+            blockColorsHint.textContent = 'Default (Beat Saber maps use level colors)';
+        }
+    }
+}
+
+function applySoloBlockColors(colors) {
+    if (Array.isArray(colors) && HEX_COLOR_RE.test(colors[0]) && HEX_COLOR_RE.test(colors[1])) {
+        soloBlockColorsOverride = [colors[0].toLowerCase(), colors[1].toLowerCase()];
+        try {
+            localStorage.setItem(SOLO_BLOCK_COLORS_STORAGE_KEY, JSON.stringify({
+                left: soloBlockColorsOverride[0],
+                right: soloBlockColorsOverride[1]
+            }));
+        } catch {}
+    } else {
+        soloBlockColorsOverride = null;
+        try {
+            localStorage.removeItem(SOLO_BLOCK_COLORS_STORAGE_KEY);
+        } catch {}
+    }
+    soloBoard.setCustomBlockColors(soloBlockColorsOverride);
+    syncSoloBlockColorsUI();
+}
+
 function pauseSolo() {
     if (activeMode !== 'solo' || soloBoard.state !== 'playing') return;
     soloBoard.pause();
@@ -1016,6 +1094,8 @@ function pauseSolo() {
     restartFromPauseButton.classList.remove('hidden');
     exitToMenuButton.classList.remove('hidden');
     if (autoSliceRow) autoSliceRow.classList.add('hidden');
+    if (blockColorsRow) blockColorsRow.classList.remove('hidden');
+    syncSoloBlockColorsUI();
     exitToMenuButton.textContent = 'Back to Main Menu';
     resumeButton.textContent = 'Resume';
     pauseMenu.classList.remove('hidden');
@@ -1029,6 +1109,8 @@ function openSoloSelectSettings() {
     restartFromPauseButton.classList.add('hidden');
     exitToMenuButton.classList.add('hidden');
     if (autoSliceRow) autoSliceRow.classList.add('hidden');
+    if (blockColorsRow) blockColorsRow.classList.remove('hidden');
+    syncSoloBlockColorsUI();
     pauseMenu.classList.remove('hidden');
     pauseMenu.classList.add('flex');
 }
@@ -1051,6 +1133,7 @@ function openVersusSettings() {
     restartFromPauseButton.classList.add('hidden');
     exitToMenuButton.classList.remove('hidden');
     autoSliceRow.classList.add('hidden');
+    if (blockColorsRow) blockColorsRow.classList.add('hidden');
     exitToMenuButton.textContent = 'Forfeit & Leave Match';
     pauseMenu.classList.remove('hidden');
     pauseMenu.classList.add('flex');
@@ -1880,6 +1963,24 @@ autoSliceSwitch.addEventListener('change', (e) => {
     soloBoard.setAutoSlice(e.target.checked);
 });
 
+const onSoloBlockColorInput = () => {
+    if (!blockColorLeftInput || !blockColorRightInput) return;
+    applySoloBlockColors([blockColorLeftInput.value, blockColorRightInput.value]);
+};
+if (blockColorLeftInput) {
+    blockColorLeftInput.addEventListener('input', onSoloBlockColorInput);
+    blockColorLeftInput.addEventListener('change', onSoloBlockColorInput);
+}
+if (blockColorRightInput) {
+    blockColorRightInput.addEventListener('input', onSoloBlockColorInput);
+    blockColorRightInput.addEventListener('change', onSoloBlockColorInput);
+}
+if (blockColorsResetBtn) {
+    blockColorsResetBtn.addEventListener('click', () => {
+        applySoloBlockColors(null);
+    });
+}
+
 window.addEventListener('resize', () => {
     if (activeMode === 'solo' || activeMode === 'menu') {
         soloBoard.resize();
@@ -2170,6 +2271,7 @@ function dismissEpilepsyOverlay() {
         epilepsyOverlay.classList.add('opacity-0', 'pointer-events-none');
         setTimeout(() => epilepsyOverlay.classList.add('hidden'), 300);
     }
+    syncBmcWidgetVisibility();
 }
 
 if (epilepsyAcceptBtn) {
@@ -2211,6 +2313,8 @@ function gameLoop(now) {
 }
 
 // ==================== INIT ====================
+soloBoard.setCustomBlockColors(soloBlockColorsOverride);
+syncSoloBlockColorsUI();
 initMenuVisualizer();
 syncFullscreenUI();
 updateLobbyModeButtons();
