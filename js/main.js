@@ -1,4 +1,4 @@
-import { AudioController } from './audio.js?v=20';
+import { AudioController } from './audio.js?v=21';
 import { BeatNinjaBoard, VERSUS_WIDTH, VERSUS_HEIGHT } from './engine.js?v=20';
 import { NetworkClient } from './network.js?v=20';
 import { TRACKS, getTrackById } from './beatmaps.js?v=20';
@@ -60,6 +60,7 @@ const startMenuCard = document.getElementById('startMenuCard');
 const menuShowLightsBackdrop = document.getElementById('menuShowLightsBackdrop');
 const menuShowLightsCanvas = document.getElementById('menuShowLightsCanvas');
 const menuMorphShell = document.getElementById('menuMorphShell');
+const menuLogoTrigger = document.getElementById('menuLogoTrigger');
 const menuTitle = document.getElementById('menuTitle');
 const menuVizBars = document.getElementById('menuVizBars');
 const patchNotesWidget = document.getElementById('patchNotesWidget');
@@ -2842,12 +2843,24 @@ window.addEventListener('resize', () => {
 
 // ==================== EPILEPSY POPUP, MENU VISUALIZER & SHOW LIGHTS ====================
 const VIZ_BAR_COUNT = 24;
+const EASTER_8BIT_TAPS = 10;
 const vizLetterEls = [];
 const vizLetterSmooth = [];
 const vizBarEls = [];
 const vizBarSmooth = new Array(VIZ_BAR_COUNT).fill(0);
 let vizBassAvg = 0;
 let vizTitlePunch = 0;
+let logoEasterTapCount = 0;
+let is8BitEasterActive = false;
+
+function set8BitEasterEgg(enabled) {
+    is8BitEasterActive = Boolean(enabled);
+    if (menuLogoTrigger) {
+        menuLogoTrigger.classList.toggle('easter-8bit', is8BitEasterActive);
+    }
+    audio.play8BitChime(is8BitEasterActive);
+    audio.setSecretMenuMusic(is8BitEasterActive, true);
+}
 
 // Calm stage show lights emitting from bottom-left (blue) & bottom-right (red) across menu screens
 const showLightsCtx = menuShowLightsCanvas ? menuShowLightsCanvas.getContext('2d') : null;
@@ -3025,6 +3038,16 @@ function initMenuVisualizer() {
             vizBarEls.push(bar);
         }
     }
+
+    if (menuLogoTrigger) {
+        menuLogoTrigger.addEventListener('click', () => {
+            logoEasterTapCount += 1;
+            if (logoEasterTapCount >= EASTER_8BIT_TAPS) {
+                logoEasterTapCount = 0;
+                set8BitEasterEgg(!is8BitEasterActive);
+            }
+        });
+    }
 }
 
 function updateMenuVisualizer(dtSec) {
@@ -3043,11 +3066,17 @@ function updateMenuVisualizer(dtSec) {
     }
 
     if (menuTitle) {
-        const scale = 1 + vizTitlePunch * 0.11;
-        const glowRadius = 10 + viz.bass * 26 + vizTitlePunch * 12;
-        const glowAlpha = Math.min(0.85, 0.2 + viz.bass * 0.45 + vizTitlePunch * 0.25);
-        menuTitle.style.transform = `scale(${scale.toFixed(4)})`;
-        menuTitle.style.filter = `drop-shadow(0 0 ${glowRadius.toFixed(1)}px rgba(59, 130, 246, ${glowAlpha.toFixed(2)}))`;
+        if (is8BitEasterActive) {
+            const steppedScale = 1 + Math.round(vizTitlePunch * 3) * 0.03;
+            menuTitle.style.transform = `scale(${steppedScale.toFixed(2)})`;
+            menuTitle.style.filter = 'none';
+        } else {
+            const scale = 1 + vizTitlePunch * 0.11;
+            const glowRadius = 10 + viz.bass * 26 + vizTitlePunch * 12;
+            const glowAlpha = Math.min(0.85, 0.2 + viz.bass * 0.45 + vizTitlePunch * 0.25);
+            menuTitle.style.transform = `scale(${scale.toFixed(4)})`;
+            menuTitle.style.filter = `drop-shadow(0 0 ${glowRadius.toFixed(1)}px rgba(59, 130, 246, ${glowAlpha.toFixed(2)}))`;
+        }
     }
 
     if (startMenuCard) {
@@ -3062,17 +3091,28 @@ function updateMenuVisualizer(dtSec) {
         const target = Math.min(1, viz.bars[barIdx] * 0.85 + vizTitlePunch * 0.35);
         vizLetterSmooth[i] += (target - vizLetterSmooth[i]) * (target > vizLetterSmooth[i] ? Math.min(1, dtSec * 26) : decay);
         const v = vizLetterSmooth[i];
-        const lift = v * 11;
-        const stretchY = 1 + v * 0.16;
-        vizLetterEls[i].style.transform = `translateY(${(-lift).toFixed(2)}px) scaleY(${stretchY.toFixed(3)})`;
+        if (is8BitEasterActive) {
+            const steppedLift = Math.round((v * 12) / 3) * 3;
+            vizLetterEls[i].style.transform = `translateY(${-steppedLift}px)`;
+        } else {
+            const lift = v * 11;
+            const stretchY = 1 + v * 0.16;
+            vizLetterEls[i].style.transform = `translateY(${(-lift).toFixed(2)}px) scaleY(${stretchY.toFixed(3)})`;
+        }
     }
 
     for (let i = 0; i < vizBarEls.length; i++) {
         const target = viz.bars[i] || 0;
         vizBarSmooth[i] += (target - vizBarSmooth[i]) * (target > vizBarSmooth[i] ? Math.min(1, dtSec * 30) : decay);
         const v = vizBarSmooth[i];
-        vizBarEls[i].style.height = `${(3 + v * 17).toFixed(1)}px`;
-        vizBarEls[i].style.opacity = `${(0.28 + v * 0.72).toFixed(2)}`;
+        if (is8BitEasterActive) {
+            const steppedHeight = Math.max(4, Math.round((4 + v * 20) / 4) * 4);
+            vizBarEls[i].style.height = `${steppedHeight}px`;
+            vizBarEls[i].style.opacity = v > 0.1 ? '1' : '0.45';
+        } else {
+            vizBarEls[i].style.height = `${(3 + v * 17).toFixed(1)}px`;
+            vizBarEls[i].style.opacity = `${(0.28 + v * 0.72).toFixed(2)}`;
+        }
     }
 }
 

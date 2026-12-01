@@ -1,7 +1,10 @@
 export class AudioController {
     constructor(musicElement) {
         this.music = musicElement;
-        this.menuMusicSrc = 'audio/BeatNinjaVS.mp3';
+        this.defaultMenuMusicSrc = 'audio/BeatNinjaVS.mp3';
+        this.secretMenuMusicSrc = 'audio/BeatNinjaVS-Secret.mp3';
+        this.menuMusicSrc = this.defaultMenuMusicSrc;
+        this.secretMenuMode = false;
         this.volume = 0.5;
         this.sfxEnabled = true;
         this.ctx = null;
@@ -150,7 +153,7 @@ export class AudioController {
         this.menuActive = true;
         this.ensureContext();
         this.connectAnalyser();
-        if (this.currentMode === 'menu' && !this.music.paused) {
+        if (this.currentMode === 'menu' && !this.music.paused && this.music.src.endsWith(this.menuMusicSrc)) {
             return;
         }
         this.currentMode = 'menu';
@@ -172,6 +175,71 @@ export class AudioController {
         }).catch(() => {
             this.pendingMenuAutoplay = true;
         });
+    }
+
+    setSecretMenuMusic(enabled, preserveTime = true) {
+        const nextEnabled = Boolean(enabled);
+        const nextSrc = nextEnabled ? this.secretMenuMusicSrc : this.defaultMenuMusicSrc;
+        this.secretMenuMode = nextEnabled;
+        this.menuMusicSrc = nextSrc;
+
+        if (this.currentMode !== 'menu' && !this.menuActive) {
+            return;
+        }
+
+        this.ensureContext();
+        this.connectAnalyser();
+        const prevTime = preserveTime && Number.isFinite(this.music.currentTime) ? this.music.currentTime : 0;
+        this.menuActive = true;
+        this.currentMode = 'menu';
+        this.onTrackEnded = null;
+        this.music.loop = true;
+        this.music.playbackRate = 1.0;
+
+        if (this.musicGainNode) {
+            this.musicGainNode.gain.value = this.volume;
+            this.music.volume = 1.0;
+        } else {
+            this.music.volume = this.volume;
+        }
+
+        this.menuSwapToken = (this.menuSwapToken || 0) + 1;
+        const token = this.menuSwapToken;
+
+        const seekAndPlay = () => {
+            if (this.currentMode !== 'menu' || this.menuSwapToken !== token) return;
+            const dur = Number.isFinite(this.music.duration) ? this.music.duration : 0;
+            if (prevTime > 0 && dur > 0) {
+                try {
+                    this.music.currentTime = prevTime % dur;
+                } catch {}
+            }
+            this.music.play().then(() => {
+                this.pendingMenuAutoplay = false;
+            }).catch(() => {
+                this.pendingMenuAutoplay = true;
+            });
+        };
+
+        if (!this.music.src.endsWith(nextSrc)) {
+            this.music.src = nextSrc;
+            if (this.music.readyState >= 1) {
+                seekAndPlay();
+            } else {
+                this.music.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+                this.music.play().then(() => {
+                    this.pendingMenuAutoplay = false;
+                }).catch(() => {
+                    this.pendingMenuAutoplay = true;
+                });
+            }
+        } else if (this.music.paused) {
+            this.music.play().then(() => {
+                this.pendingMenuAutoplay = false;
+            }).catch(() => {
+                this.pendingMenuAutoplay = true;
+            });
+        }
     }
 
     stopMenuMusic() {
@@ -367,6 +435,15 @@ export class AudioController {
     defeat() {
         [392, 349.23, 311.13, 261.63].forEach((f, i) => {
             this.playTone(f, 0.24, 'sawtooth', 0.13, null, i * 0.12);
+        });
+    }
+
+    play8BitChime(enabled = true) {
+        const notes = enabled
+            ? [523.25, 659.25, 783.99, 1046.5]
+            : [1046.5, 783.99, 659.25, 523.25];
+        notes.forEach((f, i) => {
+            this.playTone(f, 0.085, 'square', 0.11, null, i * 0.06);
         });
     }
 }
